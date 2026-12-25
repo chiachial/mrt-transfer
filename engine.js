@@ -38,10 +38,17 @@
     }
 
     /* ---------- 即時看板 → 某站未來各班車 ---------- */
+    // 終點以代碼為主；代碼缺漏或不認得時，用終點站名或「往○○」對照同一線的車站
+    function destId(x) {
+      const id = x.DestinationStationID || x.DestinationStaionID;
+      if (D.names[id]) return id;
+      const n = ((x.DestinationStationName || {}).Zh_tw || x.TripHeadSign || '').replace(/^往|站$/g, '');
+      return (idsByName[n] || []).find(i => D.names[x.StationID] && lineOf(i) === lineOf(x.StationID));
+    }
     function indexBoard(rows) {
       const m = {};
       for (const x of rows) {
-        const dest = x.DestinationStationID || x.DestinationStaionID;
+        const dest = destId(x);
         if (x.EstimateTime == null || !dest || x.ServiceStatus) continue;
         const at = Date.parse(x.SrcUpdateTime) / 1000 + x.EstimateTime * 60;
         (m[dest] = m[dest] || {})[x.StationID] = at;
@@ -94,7 +101,8 @@
         out.push({ t: c.t, dest, src: c.src, kind: c.dist ? 'track' : 'board' });
       }
       out.sort((a, b) => a.t - b.t);
-      const hw = headwaySec(station, dest, now);
+      // 沒有公告班距的路線，用目前看到的最後兩班間隔
+      const hw = headwaySec(station, dest, now) || (out.length > 1 ? out[out.length - 1].t - out[out.length - 2].t : 0);
       if (out.length && hw) {
         let t = out[out.length - 1].t;
         while ((t += hw) < now + HORIZON) {
@@ -153,7 +161,7 @@
     }
 
     /* ---------- 套入即時列車 ---------- */
-    // opt: {now, walkIn:秒, onboard:bool, moving:bool(行駛中，fromName 是下一站), dest:車的終點站ID, transferSec:{'R08|G10':秒}}
+    // opt: {now, walkIn:秒, onboard:bool, readyAt:你的車到 fromName 的時間, dest:車的終點站ID, transferSec:{'R08|G10':秒}}
     function plan(rows, fromName, toName, opt) {
       if (fromName === toName) return [];
       const board = indexBoard(rows), memo = {};
@@ -161,30 +169,37 @@
       const next = (a, b, ready) => {
         const l = leg(a, b), all = [];
         for (const d of l.dests) if (d !== a) all.push(...trains(a, d));
-        return all.filter(x => x.t + dwell(a) >= ready).sort((x, y) => x.t - y.t);
+        return all.filter(x => x.t + dwell(a) >= Math.max(ready, opt.now)).sort((x, y) => x.t - y.t);
       };
       function simulate(p, from, ready, firstOnboard) {
         const legs = [];
+        let prevArr = null;
         for (let i = from; i < p.legs.length; i++) {
           const { a, b, walk } = p.legs[i], l = a === b ? { ride: 0, via: [a] } : leg(a, b);
-          let dep, train = null, upcoming = [];
+          let dep, train = null, upcoming = [], chances = [];
           if (i === 0 && firstOnboard) dep = a === b ? ready : ready + dwell(a);
           else {
             upcoming = next(a, b, ready);
             if (!upcoming.length) return null;
             train = upcoming[0];
+            // 下車後、你走到之前就進站的車也列出來，才知道走快一點搭不搭得上
+            if (prevArr != null) {
+              const c = next(a, b, prevArr).filter(x => x.t >= Math.max(prevArr, opt.now));
+              chances = c.slice(0, Math.max(c.indexOf(train), 0) + 2);
+            }
             dep = Math.max(train.t + dwell(a), ready);
           }
           const arr = dep + l.ride;
           const w = i < p.legs.length - 1 ? ((opt.transferSec || {})[b + '|' + p.legs[i + 1].a] ?? walk) : 0;
           legs.push({ a, b, line: lineOf(a), ready, dep, arr, train, walk: w, stops: l.via.length - 1,
-            slack: train ? dep - ready : null, upcoming: upcoming.slice(0, 3) });
+            slack: train ? dep - ready : null, upcoming: upcoming.slice(0, 3), chances, prevArr });
+          prevArr = arr;
           ready = arr + w;
         }
         return { legs, arrive: legs[legs.length - 1].arr };
       }
       const res = [];
-      const start = opt.now + (opt.moving ? secToNext(board, fromName, opt.dest, opt.now) : opt.onboard ? 0 : opt.walkIn || 0);
+      const start = opt.onboard ? opt.readyAt ?? opt.now : opt.now + (opt.walkIn || 0);
       for (const p of paths(fromName, toName, opt.onboard ? opt.dest : null)) {
         const r = simulate(p, 0, start, opt.onboard);
         if (!r) continue;
@@ -218,6 +233,31 @@
       const s = t ? t.t - now : Infinity;
       return s <= run + 45 ? Math.min(Math.max(s, 0), run) : run / 2;
     }
+    /* ---------- 追蹤你搭的這班車 ---------- */
+    const patOf = (at, dest) => pats.find(p => p.ids[p.ids.length - 1] === dest && p.ids.includes(at));
+    // trip: {at:下一站ID, dest, eta:到站時間}
+    function startTrip(rows, name, dest, now, moving) {
+      const at = (idsByName[name] || []).find(s => patOf(s, dest));
+      return at ? { at, dest, eta: moving ? now + secToNext(indexBoard(rows), name, dest, now) : now } : null;
+    }
+    // 時間過了就自動換下一站；holdName 是要下車的站，到了就停住
+    function advanceTrip(trip, now, holdName) {
+      let { at, dest, eta } = trip;
+      const ids = patOf(at, dest).ids;
+      let i = ids.indexOf(at);
+      while (i < ids.length - 1 && D.names[ids[i]] !== holdName && now > eta + dwell(ids[i])) {
+        eta += dwell(ids[i]) + D.run[ids[i] + '|' + ids[i + 1]];
+        i++;
+      }
+      return { at: ids[i], dest, eta };
+    }
+    // 有新看板時校正到站時間；差超過 90 秒視為別班車，不動
+    function syncTrip(rows, trip, now) {
+      if (trip.eta <= now) return trip;
+      const t = trainsAt(indexBoard(rows), trip.at, trip.dest, now).filter(x => x.kind !== 'headway')
+        .sort((a, b) => Math.abs(a.t - trip.eta) - Math.abs(b.t - trip.eta))[0];
+      return t && Math.abs(t.t - trip.eta) <= SAME_TRAIN ? { ...trip, eta: Math.max(t.t, now) } : trip;
+    }
     // 停在某站的車有哪些終點；arriving=true 時改為即將進站的車（含以該站為終點的車）
     function destsFrom(name, arriving) {
       const r = new Set();
@@ -227,7 +267,7 @@
       }
       return [...r];
     }
-    return { secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
+    return { startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
   }
   root.createMrtEngine = createEngine;
   if (typeof module !== 'undefined') module.exports = createEngine;
