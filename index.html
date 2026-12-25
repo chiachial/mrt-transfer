@@ -64,7 +64,7 @@ a{color:inherit}
   <button class="swap" id="swap" aria-label="起訖站對調">⇄</button>
   <label><span>到</span><select id="to"></select></label>
 </div>
-<div class="row" id="recent" aria-label="最近查詢"></div>
+<div class="row" id="recent" aria-label="快速選項"></div>
 <div class="row" id="where"></div>
 <div class="row" id="sub"></div>
 <button class="go" id="go">查現在最快的轉法</button>
@@ -91,7 +91,8 @@ const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('mrt.'+k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem('mrt.'+k,JSON.stringify(v))}catch{}};
 const st=Object.assign({from:'台北車站',to:'古亭',onboard:false,moving:false,walk:2,dest:null},load('state',{}));
-let recent=load('recent',[]), adj=load('adj',{}), cred=load('cred',null), snap=null, token=null, busy=false;
+const PIN=['台北車站','古亭'], isPin=([a,b])=>a===PIN[0]&&b===PIN[1]; // 固定的快速選項
+let recent=load('recent',[]).filter(r=>!isPin(r)), adj=load('adj',{}), cred=load('cred',null), snap=null, token=null, busy=false;
 const API='https://tdx.transportdata.tw/api/basic/v2/Rail/Metro/LiveBoard/TRTC?'+new URLSearchParams({$select:'StationID,DestinationStationID,DestinationStaionID,EstimateTime,ServiceStatus,SrcUpdateTime',$format:'JSON'});
 const clock=t=>new Date(t*1000).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Taipei'});
 const mins=s=>Math.max(0,Math.round(s/60));
@@ -110,8 +111,7 @@ for(const id of ['from','to']){
 function chip(text,on,fn){const b=el('button','chip',text);b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
 function controls(){
   $('from').value=st.from;$('to').value=st.to;
-  $('recent').hidden=!recent.length;
-  $('recent').replaceChildren(...recent.map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=null;changed()})));
+  $('recent').replaceChildren(...[PIN,...recent].map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=null;changed()})));
   $('where').replaceChildren(...[['還沒上車',false,false],['車停在站上',true,false],['行駛中',true,true]].map(([t,o,m])=>
     chip(t,st.onboard===o&&st.moving===m,()=>{st.onboard=o;st.moving=m;changed()})));
   $('fromcap').textContent=st.moving?'下一站是':st.onboard?'車停在':'從';
@@ -149,7 +149,7 @@ async function refresh(){
   render();
 }
 $('go').onclick=()=>{
-  if(st.from!==st.to){recent=[[st.from,st.to],...recent.filter(([a,b])=>a!==st.from||b!==st.to)].slice(0,3);store('recent',recent);controls()}
+  if(st.from!==st.to&&!isPin([st.from,st.to])){recent=[[st.from,st.to],...recent.filter(([a,b])=>a!==st.from||b!==st.to)].slice(0,3);store('recent',recent);controls()}
   refresh();
 };
 const via=r=>r.legs.length>1?r.legs.slice(0,-1).map(l=>N[l.b]).join('、'):null;
