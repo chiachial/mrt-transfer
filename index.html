@@ -60,7 +60,7 @@ a{color:inherit}
 <main>
 <h1>現在怎麼轉</h1>
 <div class="od">
-  <label><span>從</span><select id="from"></select></label>
+  <label><span id="fromcap">從</span><select id="from"></select></label>
   <button class="swap" id="swap" aria-label="起訖站對調">⇄</button>
   <label><span>到</span><select id="to"></select></label>
 </div>
@@ -83,14 +83,14 @@ a{color:inherit}
   <p>用全線各站的即時看板找出每班車的位置，推算你走到轉乘月台時會搭上哪一班，再比較抵達時間。官方看板只到「分」，所以結果約有 ±1 分鐘誤差。標示「推估」的班次還沒發車，是依公告班距估的。</p>
   <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）。不含環狀線與機場捷運。資料來源：交通部 TDX。</p></details>
 </main>
-<script src="data.js"></script>
-<script src="engine.js"></script>
+<script src="data.js?v=2"></script>
+<script src="engine.js?v=2"></script>
 <script>
 const $=id=>document.getElementById(id), E=createMrtEngine(MRT_DATA), N=E.names;
 const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('mrt.'+k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem('mrt.'+k,JSON.stringify(v))}catch{}};
-const st=Object.assign({from:'台北車站',to:'古亭',onboard:false,walk:2,dest:null},load('state',{}));
+const st=Object.assign({from:'台北車站',to:'古亭',onboard:false,moving:false,walk:2,dest:null},load('state',{}));
 let recent=load('recent',[]), adj=load('adj',{}), cred=load('cred',null), snap=null, token=null, busy=false;
 const API='https://tdx.transportdata.tw/api/basic/v2/Rail/Metro/LiveBoard/TRTC?'+new URLSearchParams({$select:'StationID,DestinationStationID,DestinationStaionID,EstimateTime,ServiceStatus,SrcUpdateTime',$format:'JSON'});
 const clock=t=>new Date(t*1000).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Taipei'});
@@ -105,21 +105,23 @@ for(const id of ['from','to']){
     Object.keys(N).filter(s=>E.lineOf(s)===l).sort().forEach(s=>g.append(new Option(N[s],N[s])));
     $(id).append(g);
   }
-  $(id).onchange=()=>{st[id]=$(id).value;st.dest=null;changed()};
+  $(id).onchange=()=>{st[id]=$(id).value;if(!st.onboard)st.dest=null;changed()}; // 在車上時沿用同一班車的終點
 }
 function chip(text,on,fn){const b=el('button','chip',text);b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
 function controls(){
   $('from').value=st.from;$('to').value=st.to;
   $('recent').hidden=!recent.length;
   $('recent').replaceChildren(...recent.map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=null;changed()})));
-  $('where').replaceChildren(chip('還沒上車',!st.onboard,()=>{st.onboard=false;changed()}),chip('已在車上',st.onboard,()=>{st.onboard=true;changed()}));
-  const order=Object.keys(LN),dests=E.destsFrom(st.from).sort((a,b)=>order.indexOf(E.lineOf(a))-order.indexOf(E.lineOf(b)));
+  $('where').replaceChildren(...[['還沒上車',false,false],['車停在站上',true,false],['行駛中',true,true]].map(([t,o,m])=>
+    chip(t,st.onboard===o&&st.moving===m,()=>{st.onboard=o;st.moving=m;changed()})));
+  $('fromcap').textContent=st.moving?'下一站是':st.onboard?'車停在':'從';
+  const order=Object.keys(LN),dests=E.destsFrom(st.from,st.moving).sort((a,b)=>order.indexOf(E.lineOf(a))-order.indexOf(E.lineOf(b)));
   if(!dests.includes(st.dest)){ // 預設選表定最快路線會搭的車
     const p=E.paths(st.from,st.to).sort((a,b)=>a.t-b.t)[0];
-    st.dest=p?[...E.leg(p.legs[0].a,p.legs[0].b).dests][0]:dests[0];
+    st.dest=p&&[...E.leg(p.legs[0].a,p.legs[0].b).dests].find(d=>dests.includes(d))||dests[0];
   }
   $('sub').replaceChildren(...(st.onboard
-    ?[el('span','cap',`車正停在${st.from}，搭的是`),...dests.map(d=>chip(LN[E.lineOf(d)]+' 往'+N[d],st.dest===d,()=>{st.dest=d;changed()}))]
+    ?[el('span','cap','你搭的車'),...dests.map(d=>chip(LN[E.lineOf(d)]+' 往'+N[d],st.dest===d,()=>{st.dest=d;changed()}))]
     :[el('span','cap','走到月台要'),...[0,1,2,4,6].map(m=>chip(m?m+' 分':'已在月台',st.walk===m,()=>{st.walk=m;changed()}))]));
 }
 function changed(){store('state',st);controls();render()}
@@ -158,7 +160,7 @@ function render(){
   if(st.from===st.to){out.replaceChildren(el('p','why','起站和終點相同，請重新選擇。'));return}
   if(!snap){out.replaceChildren();return}
   const now=Date.now()/1000,transferSec=Object.fromEntries(Object.entries(adj).map(([k,v])=>[k,v*60]));
-  let rs=E.plan(snap.rows,st.from,st.to,{now,walkIn:st.walk*60,onboard:st.onboard,dest:st.dest,transferSec});
+  let rs=E.plan(snap.rows,st.from,st.to,{now,walkIn:st.walk*60,onboard:st.onboard,moving:st.moving,dest:st.dest,transferSec});
   if(!rs.length){out.replaceChildren(el('p','verdict','目前查不到可搭的班次'),el('p','why',st.onboard?'這班車可能到不了目的地或轉乘站，請確認選的終點方向。':'可能已過末班車、尚未發車，或即時資料中斷。'));return}
   const best=rs[0];rs=rs.filter(r=>r.arrive<best.arrive+900).slice(0,4);
   const kids=[el('p','verdict',title(best)),el('p','why',why(rs))];
@@ -181,17 +183,19 @@ function card(r,best,now,span){
   const seg=(s,cls,l)=>{if(s<=0)return;const i=el('i',cls);i.style.width=s/span*100+'%';if(l)i.style.background=ln.color(l);bar.append(i)};
   bar.setAttribute('aria-hidden','true');
   if(!st.onboard)seg(st.walk*60,'walk');
+  if(st.moving){const g=r.legs[0];seg(g.ready-now,'',g.line);
+    ol.append(el('li','',el('time','',clock(g.ready)),el('div','',ln(g.line),`抵達下一站${N[g.a]}`)))}
   r.legs.forEach((g,i)=>{
     seg(g.dep-g.ready,g.train?'wait':'',g.train?null:g.line);seg(g.arr-g.dep,'',g.line);seg(g.walk,'walk');
-    const d=el('div','',ln(g.line));
+    if(g.a!==g.b){const d=el('div','',ln(g.line));
     if(g.train){
       d.append(`${N[g.a]}上車，往${N[g.train.dest]}，等 ${mins(g.dep-g.ready)} 分`+(g.train.kind==='headway'?'（推估）':''));
       const nx=g.upcoming.slice(1).map(x=>clock(x.t)+(x.kind==='headway'?' 推估':''));
       if(nx.length)d.append(el('span','next','沒搭上的話，下一班 '+nx.join('、')));
     }else d.append(`留在車上，坐到${N[g.b]}`);
-    ol.append(el('li','',el('time','',clock(g.dep)),d));
+    ol.append(el('li','',el('time','',clock(g.dep)),d));}
     const last=i===r.legs.length-1;
-    ol.append(el('li','',el('time','',clock(g.arr)),el('div','',`${N[g.b]}${last?'到站':`下車，走 ${+(g.walk/60).toFixed(1)} 分鐘換${LN[r.legs[i+1].line]}`}`)));
+    ol.append(el('li','',el('time','',clock(g.arr)),el('div','',`${N[g.b]}${last?'到站':`${g.b===r.legs[i+1].a&&!g.walk?`下車，等下一班${LN[g.line]}`:`下車，走 ${+(g.walk/60).toFixed(1)} 分鐘換${LN[r.legs[i+1].line]}`}`}`)));
   });
   c.append(el('div','top',el('b','',title(r)),el('span','t',clock(r.arrive)+' 到',el('small','',mins(r.arrive-now)+' 分'))),bar,ol);
   if(r.risk)c.append(el('div','note',`${N[r.risk.at]}那班很趕，沒搭上會變成 ${clock(r.risk.arrive)} 到。`));

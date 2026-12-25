@@ -137,15 +137,23 @@
       for (let max = 0; max <= 4; max++) {
         if (max > 2 && found.length) break;
         found = [];
-        for (const s of starts) dfs(s, [], 0, new Set([fromName]), max);
+        for (const s of starts) {
+          dfs(s, [], 0, new Set([fromName]), max);
+          // 人在車上、車停在轉乘站：也可以就在這站下車換線 (a===b 的一段代表下車)
+          if (onDest && max) for (const [x, y, mins] of D.transfers) {
+            if (x === s) dfs(y, [{ a: s, b: s, walk: mins * 60 }], mins * 60, new Set([fromName]), max - 1);
+          }
+          // 這班車只開到這站：下車等同線的下一班
+          if (onDest === s && max) dfs(s, [{ a: s, b: s, walk: 0 }], 0, new Set([fromName]), max - 1);
+        }
       }
       return found.filter(p => p.t <= best + 900
         // 支線轉乘 (同站同線) 若有直達車就不必換
-        && !p.legs.some((l, i) => i && lineOf(l.a) === lineOf(p.legs[i - 1].a) && leg(p.legs[i - 1].a, l.b)));
+        && !p.legs.some((l, i) => i && p.legs[i - 1].a !== p.legs[i - 1].b && lineOf(l.a) === lineOf(p.legs[i - 1].a) && leg(p.legs[i - 1].a, l.b)));
     }
 
     /* ---------- 套入即時列車 ---------- */
-    // opt: {now, walkIn:秒, onboard:bool, dest:車的終點站ID, transferSec:{'R08|G10':秒}}
+    // opt: {now, walkIn:秒, onboard:bool, moving:bool(行駛中，fromName 是下一站), dest:車的終點站ID, transferSec:{'R08|G10':秒}}
     function plan(rows, fromName, toName, opt) {
       if (fromName === toName) return [];
       const board = indexBoard(rows), memo = {};
@@ -158,9 +166,9 @@
       function simulate(p, from, ready, firstOnboard) {
         const legs = [];
         for (let i = from; i < p.legs.length; i++) {
-          const { a, b, walk } = p.legs[i], l = leg(a, b);
+          const { a, b, walk } = p.legs[i], l = a === b ? { ride: 0, via: [a] } : leg(a, b);
           let dep, train = null, upcoming = [];
-          if (i === 0 && firstOnboard) dep = ready + dwell(a);
+          if (i === 0 && firstOnboard) dep = a === b ? ready : ready + dwell(a);
           else {
             upcoming = next(a, b, ready);
             if (!upcoming.length) return null;
@@ -176,7 +184,7 @@
         return { legs, arrive: legs[legs.length - 1].arr };
       }
       const res = [];
-      const start = opt.now + (opt.onboard ? 0 : opt.walkIn || 0);
+      const start = opt.now + (opt.moving ? secToNext(board, fromName, opt.dest, opt.now) : opt.onboard ? 0 : opt.walkIn || 0);
       for (const p of paths(fromName, toName, opt.onboard ? opt.dest : null)) {
         const r = simulate(p, 0, start, opt.onboard);
         if (!r) continue;
@@ -197,16 +205,29 @@
       res.sort((a, b) => a.score - b.score || a.legs.length - b.legs.length);
       return res;
     }
-    // 從某站開出的車有哪些終點
-    function destsFrom(name) {
+    // 行駛中：這班車還有幾秒到下一站。你搭的就是下一班進站的車；
+    // 看板時間超出站間行車時間代表對不上，改用站間時間的一半。
+    function secToNext(board, name, dest, now) {
+      let run = 0, at = null;
+      for (const p of pats) {
+        const i = p.ids.findIndex(s => D.names[s] === name);
+        if (i > 0 && p.ids[p.ids.length - 1] === dest) { run = D.run[p.ids[i - 1] + '|' + p.ids[i]]; at = p.ids[i]; break; }
+      }
+      if (!at) return 0;
+      const t = trainsAt(board, at, dest, now).find(x => x.kind !== 'headway' && x.t > now - 45);
+      const s = t ? t.t - now : Infinity;
+      return s <= run + 45 ? Math.min(Math.max(s, 0), run) : run / 2;
+    }
+    // 停在某站的車有哪些終點；arriving=true 時改為即將進站的車（含以該站為終點的車）
+    function destsFrom(name, arriving) {
       const r = new Set();
       for (const p of pats) for (const s of idsByName[name] || []) {
         const i = p.ids.indexOf(s);
-        if (i >= 0 && i < p.ids.length - 1) r.add(p.ids[p.ids.length - 1]);
+        if (arriving ? i > 0 : i >= 0 && i < p.ids.length - 1) r.add(p.ids[p.ids.length - 1]);
       }
       return [...r];
     }
-    return { destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
+    return { secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
   }
   root.createMrtEngine = createEngine;
   if (typeof module !== 'undefined') module.exports = createEngine;
