@@ -66,6 +66,27 @@ details label{display:block;margin-top:10px}
 .adj{display:grid;grid-template-columns:1fr 76px;gap:8px;align-items:center;margin-top:8px;font-size:15px}
 .train{flex:1}
 a{color:inherit}
+#openmap{width:100%;margin-top:12px}
+#map{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--ink)}
+#map[open]{display:flex;flex-direction:column}
+#map header,#map footer{display:flex;gap:8px;padding:10px 12px;align-items:stretch}
+#map header{padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--rule)}
+#map footer{padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--rule)}
+#map header .chip{flex:1;min-width:0;text-align:left;padding:5px 11px;line-height:1.3}
+#map header .chip small{display:block;font-size:12px;opacity:.75}
+#map .sq{width:46px;flex:none;border:1px solid var(--rule);border-radius:8px;background:var(--field);font-size:20px}
+#map .go{margin:0;flex:1;width:auto;height:46px;font-size:17px}
+#mapbox{flex:1;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
+#mapbox svg{display:block;margin:0 auto}
+#mapbox text{font-size:.4px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:.14px;stroke-linejoin:round}
+#mapbox .s{cursor:pointer}
+#mapbox .s:focus{outline:none}
+#mapbox .s:focus-visible .dot{stroke:var(--BL);stroke-width:.2}
+#mapbox .dot{fill:var(--bg);stroke:var(--ink);stroke-width:.09}
+#mapbox .off{opacity:.3}
+#mapbox .sel .dot{fill:var(--ink)}
+#mapbox .sel text{font-weight:800;font-size:.5px}
+#mapbox .sel .tag{fill:var(--bg);stroke:none;font-size:.44px;font-weight:800}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -79,6 +100,7 @@ a{color:inherit}
   <button class="swap" id="swap" aria-label="起訖站對調">⇄</button>
   <label><span>到</span><select id="to"></select></label>
 </div>
+<button class="chip" id="openmap">用捷運圖選站</button>
 <div class="row" id="recent" aria-label="快速選項"></div>
 <button class="go" id="go">查現在最快的轉法</button>
 <div id="msg" role="status"></div>
@@ -96,15 +118,25 @@ a{color:inherit}
   <p>用全線各站的即時看板找出每班車的位置，推算你走到轉乘月台時會搭上哪一班，再比較抵達時間。官方看板只到「分」，所以結果約有 ±1 分鐘誤差。標示「推估」的班次還沒發車，是依公告班距估的；標示「時刻表」的是表定時間，不知道車有沒有誤點。</p>
   <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）與環狀線。不含機場捷運。環狀線沒有即時資料時改用時刻表。資料來源：交通部 TDX。</p></details>
 </main>
+<dialog id="map" aria-label="用捷運圖選站">
+  <header id="mapends"></header>
+  <div id="mapbox"></div>
+  <footer><button class="sq" id="zout" aria-label="縮小">−</button><button class="sq" id="zin" aria-label="放大">+</button><button class="go" id="mapgo">查最快的轉法</button></footer>
+</dialog>
 <script src="data.js?v=4"></script>
+<script src="map.js?v=1"></script>
 <script src="engine.js?v=5"></script>
 <script>
 const $=id=>document.getElementById(id), E=createMrtEngine(MRT_DATA), N=E.names;
 const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線',Y:'環狀線'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('mrt.'+k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem('mrt.'+k,JSON.stringify(v))}catch{}};
-const st=Object.assign({from:'台北車站',to:'古亭',onboard:false,moving:false,walk:2,dest:null},load('state',{}));
+// 打開時的預設路線。兩小時內用過就接續上次的狀態，搭車途中關掉再開才不會跑掉；走到月台的時間一律記住
+const START={from:'古亭',to:'台北車站',onboard:false,moving:false,dest:null,trip:null}, expired=s=>!(Date.now()-s.at<72e5);
+const st=Object.assign({walk:2},load('state',{}));
+if(expired(st))Object.assign(st,START);
 const PINS=[['台北車站','古亭'],['古亭','橋和']], isPin=([a,b])=>PINS.some(p=>p[0]===a&&p[1]===b); // 固定的快速選項
+const save=()=>{st.at=Date.now();store('state',st)};
 let recent=load('recent',[]).filter(r=>!isPin(r)), adj=load('adj',{}), cred=load('cred',null), snap=null, token=null, busy=false, lastTry=0;
 // 中繼服務網址（見 relay/）。空字串＝不使用，各自直接查 TDX
 const RELAY='https://mrt-board.chiachial.workers.dev';
@@ -154,8 +186,82 @@ function controls(){
     :[el('span','cap','走到月台要'),...[0,1,2,4,6].map(m=>chip(m?m+' 分':'已在月台',st.walk===m,()=>{st.walk=m;changed()}))]);
   if(st.onboard)train.value=st.dest;
 }
-function changed(){store('state',st);controls();render()}
+function changed(){save();controls();render()}
 $('swap').onclick=()=>{[st.from,st.to]=[st.to,st.from];st.dest=st.trip=null;changed()};
+
+/* 捷運圖選站 */
+const map={pick:'from',cell:36,svg:null,nodes:{},x0:-4.6,y0:-3.2,w:33.4,h:29};
+const sv=(tag,at,...kids)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in at)e.setAttribute(k,at[k]);e.append(...kids);return e};
+function buildMap(){
+  const at={},lines=sv('g',{fill:'none','stroke-width':.3,'stroke-linecap':'round','stroke-linejoin':'round'}),dots=sv('g',{}),done=new Set();
+  for(const id in MRT_MAP.pos)at[N[id]]=MRT_MAP.pos[id];
+  for(const ids of Object.values(MRT_DATA.patterns))ids.slice(1).forEach((b,i)=>{
+    const [p,q]=[ids[i],b].sort(),key=p+'|'+q;if(done.has(key))return;done.add(key);
+    lines.append(sv('polyline',{points:[at[N[p]],...(MRT_MAP.bends[key]||[]),at[N[q]]].map(c=>c[0]+','+c[1]).join(' '),style:`stroke:var(--${E.lineOf(p)})`}));
+  });
+  for(const name in at){
+    const [x,y,side]=at[name],h=/r/.test(side)?1:/l/.test(side)?-1:0,v=/t/.test(side)?-1:/b/.test(side)?1:0,change=new Set(E.idsByName[name].map(E.lineOf)).size>1;
+    const g=sv('g',{class:'s',role:'button',tabindex:0,'aria-label':name},sv('circle',{cx:x,cy:y,r:.6,fill:'transparent'}),sv('circle',{class:'dot',cx:x,cy:y,r:change?.27:.19}),
+      sv('text',{x:x+h*(v?.25:.42),y:y+.14+v*(h?.42:.58),'text-anchor':h>0?'start':h<0?'end':'middle'},name));
+    g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickStation(name)}};
+    map.nodes[name]={g,x,y,r:change?.27:.19};dots.append(g);
+  }
+  map.svg=sv('svg',{viewBox:`${map.x0} ${map.y0} ${map.w} ${map.h}`},lines,dots);
+  map.svg.onclick=e=>{ // 沒點準就選最近的站
+    const hit=e.target.closest('.s');if(hit)return pickStation(hit.getAttribute('aria-label'));
+    const b=map.svg.getBoundingClientRect(),x=(e.clientX-b.left)/map.cell+map.x0,y=(e.clientY-b.top)/map.cell+map.y0;
+    const [d,name]=Object.entries(map.nodes).map(([n,c])=>[Math.hypot(c.x-x,c.y-y),n]).sort((a,b)=>a[0]-b[0])[0];
+    if(d<1.2)pickStation(name);
+  };
+  $('mapbox').append(map.svg);
+}
+const reachable=()=>st.onboard?new Set(E.stopsTo(st.dest,st.moving).map(s=>N[s])):null; // 在車上時，出發站只能是這班車的站
+function pickStation(name){
+  const k=map.pick,o=k==='from'?'to':'from';
+  if(k==='from'&&reachable()?.has(name)===false)return;
+  if(st[o]===name){if(st.onboard)return;st[o]=st[k]} // 點到另一端的站就對調
+  st[k]=name;if(!st.onboard)st.dest=null;if(k==='from'||!st.onboard)st.trip=null;
+  map.pick='to';changed();paintMap();
+}
+function paintMap(){
+  const ok=map.pick==='from'?reachable():null;
+  $('mapends').replaceChildren(...['from','to'].map(k=>{const b=chip('',map.pick===k,()=>{map.pick=k;paintMap()});
+    b.append(el('small','',k==='to'?'到':st.moving?'下一站是':st.onboard?'車停在':'從'),st[k]);return b}),
+    (()=>{const x=el('button','sq','✕');x.setAttribute('aria-label','關閉捷運圖');x.onclick=()=>$('map').close();return x})());
+  for(const name in map.nodes){
+    const {g,x,y,r}=map.nodes[name],tag=name===st.from?'起':name===st.to?'到':'';
+    g.querySelector('.tag')?.remove();g.querySelector('.dot').setAttribute('r',tag?.38:r);
+    g.setAttribute('class','s'+(tag?' sel':'')+(ok&&!ok.has(name)?' off':''));
+    if(tag)g.append(sv('text',{class:'tag',x,y:y+.16,'text-anchor':'middle'},tag));
+  }
+  $('mapgo').disabled=st.from===st.to;
+}
+const inBox=(x,y)=>{const r=$('mapbox').getBoundingClientRect();return [x-r.left,y-r.top]};
+const mapAt=(px,py)=>{const r=map.svg.getBoundingClientRect(),[l,t]=inBox(r.left,r.top);return [(px-l)/map.cell,(py-t)/map.cell]}; // 畫面位置→圖上位置
+function zoomMap(cell,px,py,at){ // 縮放後，圖上的 at 仍停在畫面的 (px,py)；預設以畫面中央為準
+  const b=$('mapbox'),min=Math.max(18,Math.min(b.clientWidth/map.w,b.clientHeight/map.h)); // 再小就看不清也點不準
+  px??=b.clientWidth/2;py??=b.clientHeight/2;at??=mapAt(px,py);
+  map.cell=Math.max(min,Math.min(70,cell));
+  map.svg.setAttribute('width',map.w*map.cell);map.svg.setAttribute('height',map.h*map.cell);
+  b.scrollLeft=at[0]*map.cell-px;b.scrollTop=at[1]*map.cell-py;
+}
+// 兩指縮放：兩指中間的那一點跟著手指走，所以也能邊縮放邊移動
+let pinch=null;
+const fingers=e=>{const [a,b]=e.touches;return {d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),c:inBox((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2)}};
+const pinchStart=e=>{if(e.touches.length!==2){pinch=null;return}
+  if(e.cancelable)e.preventDefault();const f=fingers(e);pinch={d:Math.max(f.d,1),cell:map.cell,at:mapAt(...f.c)}};
+for(const t of ['touchstart','touchend','touchcancel'])$('mapbox').addEventListener(t,pinchStart,{passive:false});
+$('mapbox').addEventListener('touchmove',e=>{if(!pinch||e.touches.length!==2)return;
+  if(e.cancelable)e.preventDefault();const f=fingers(e);zoomMap(pinch.cell*f.d/pinch.d,...f.c,pinch.at)},{passive:false});
+$('mapbox').addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();zoomMap(map.cell*Math.exp(-e.deltaY/200),...inBox(e.clientX,e.clientY))},{passive:false}); // 電腦觸控板
+$('openmap').onclick=()=>{
+  if(!map.svg)buildMap();
+  map.pick='from';$('map').showModal();paintMap();
+  const a=map.nodes[st.from],b=map.nodes[st.to],far=Math.hypot(a.x-b.x,a.y-b.y)>9; // 兩站都看得到就置中，太遠就以出發站為準
+  zoomMap(36,null,null,[(far?a.x:(a.x+b.x)/2)-map.x0,(far?a.y:(a.y+b.y)/2)-map.y0]);
+};
+$('zin').onclick=()=>zoomMap(map.cell*1.35);$('zout').onclick=()=>zoomMap(map.cell/1.35);
+$('mapgo').onclick=()=>{$('map').close();$('go').click()};
 
 async function auth(){
   if(!cred)return {};
@@ -194,6 +300,7 @@ async function refresh(){
   render();
 }
 $('go').onclick=()=>{
+  save();
   if(!st.onboard&&st.from!==st.to&&!isPin([st.from,st.to])){recent=[[st.from,st.to],...recent.filter(([a,b])=>a!==st.from||b!==st.to)].slice(0,3);store('recent',recent);controls()}
   refresh();
 };
@@ -226,10 +333,10 @@ function render(){
 // 跟著你搭的車：時間到了自動換下一站
 function follow(now){
   if(st.trip&&(st.trip.dest!==st.dest||now-st.trip.eta>1800))st.trip=null;
-  if(!st.trip){st.trip=E.startTrip(snap.rows,st.from,st.dest,now,st.moving);store('state',st);return}
+  if(!st.trip){st.trip=E.startTrip(snap.rows,st.from,st.dest,now,st.moving);save();return}
   const hold=st.trip.hold,t=E.advanceTrip(st.trip,now,hold||st.to);
   if(t.at!==st.trip.at){st.from=N[t.at];st.moving=true}
-  st.trip={...t,hold};store('state',st);controls();
+  st.trip={...t,hold};save();controls();
 }
 const dur=s=>{const h=Math.round(Math.abs(s)/30);return h<2?(h?'半分鐘':'0 分鐘'):`${h>>1} 分${h%2?'半':'鐘'}`};
 // 下車到轉乘車進站之間，有多久可以走
@@ -299,7 +406,8 @@ $('save').onclick=()=>{const id=$('cid').value.trim(),secret=$('csec').value.tri
 $('clear').onclick=()=>{cred=token=null;try{localStorage.removeItem('mrt.cred')}catch{}$('cid').value=$('csec').value='';$('saved').textContent='已清除'};
 
 controls();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&snap)render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;
+  if(expired(st)){Object.assign(st,START);snap=null;$('go').textContent='查現在最快的轉法';$('msg').replaceChildren();changed()}else if(snap)render()});
 setInterval(()=>{if(document.hidden||!snap)return;
   if(snap.auto&&Date.now()/1000-Math.max(snap.at,lastTry)>60)refresh();else render()},10000);
 </script>
