@@ -103,7 +103,7 @@ const st=Object.assign({from:'台北車站',to:'古亭',onboard:false,moving:fal
 const PINS=[['台北車站','古亭'],['古亭','橋和']], isPin=([a,b])=>PINS.some(p=>p[0]===a&&p[1]===b); // 固定的快速選項
 let recent=load('recent',[]).filter(r=>!isPin(r)), adj=load('adj',{}), cred=load('cred',null), snap=null, token=null, busy=false, lastTry=0;
 // 中繼服務網址（見 relay/）。空字串＝不使用，各自直接查 TDX
-const RELAY='';
+const RELAY='https://mrt-board.chiachial.workers.dev';
 const API=op=>`https://tdx.transportdata.tw/api/basic/v2/Rail/Metro/LiveBoard/${op}?`+new URLSearchParams({$select:'StationID,DestinationStationID,DestinationStaionID,DestinationStationName,TripHeadSign,EstimateTime,ServiceStatus,SrcUpdateTime',$format:'JSON'});
 // 環狀線是另一個看板；只有前幾名的走法會搭到時才多查一次，省查詢次數
 const needsY=()=>E.paths(st.from,st.to,st.onboard?st.dest:null).sort((a,b)=>a.t-b.t).slice(0,3).some(p=>p.legs.some(l=>E.lineOf(l.a)==='Y'));
@@ -157,6 +157,8 @@ async function board(op){
   const r=await fetch(API(op),await auth());
   return r.ok?{rows:await r.json()}:{status:r.status};
 }
+// 來源可能停擺卻照樣回傳舊資料（環狀線曾停在兩個多月前），超過 15 分鐘的一律不用
+const fresh=x=>Date.now()-Date.parse(x.SrcUpdateTime)<9e5;
 async function refresh(){
   if(busy)return;busy=true;lastTry=Date.now()/1000;$('go').disabled=true;$('go').textContent='查詢中…';
   try{
@@ -165,7 +167,7 @@ async function refresh(){
     const [r,y]=await Promise.all([board('TRTC'),yWant?board('NTMC').catch(()=>({})):null]);
     if(r.status===429)throw Error(cred?'查詢太頻繁，請等一下再試。':RELAY?'班次服務暫時連不上，請稍後再試。':'今天的免費查詢次數用完了。到設定填入免費的 TDX 金鑰就能繼續用。');
     if(!r.rows)throw Error('TDX 回應異常（'+r.status+'），請稍後再試。');
-    snap={rows:[...r.rows,...(y?.rows||[])],at:Date.now()/1000,auto:!!cred||!!r.relay,y:!yWant?null:y.rows?(y.rows.length?'ok':'empty'):y.status===429?'limit':'fail'};
+    snap={rows:[...r.rows,...(y?.rows||[])].filter(fresh),at:Date.now()/1000,auto:!!cred||!!r.relay,y:!yWant?null:y.rows?(!y.rows.length?'empty':y.rows.some(fresh)?'ok':'stale'):y.status===429?'limit':'fail'};
     if(st.trip)st.trip=E.syncTrip(snap.rows,st.trip,snap.at);
     $('msg').replaceChildren();
   }catch(e){if(snap&&!cred)snap.auto=false; // 中繼壞掉就停止自動更新，不耗免費次數
@@ -235,8 +237,8 @@ function noY(out,now,transferSec){
   const first=x&&x!==st.from?E.plan(snap.rows,st.from,x,{now,walkIn:st.walk*60,onboard:st.onboard,readyAt:st.trip?.eta,dest:st.dest,transferSec})[0]:null;
   if(st.trip&&first)st.trip.hold=x;
   const a=el('a','','新北捷運官方列車動態');a.href='https://trainstatus.ntmetro.com.tw/roadmap/circular.php';a.target='_blank';a.rel='noopener';
-  out.replaceChildren(el('p','verdict',first?`${clock(first.arrive)} 到${x}`:'沒有環狀線班次'),
-    el('p','why',snap.y===null?'請按「更新即時班次」查環狀線。':snap.y==='limit'&&!RELAY?'環狀線的免費查詢次數用完了，算不出轉乘有多久可以走。填入 TDX 金鑰就能繼續用。':'現在抓不到環狀線的即時班次，算不出轉乘有多久可以走。'),el('p','','可以先看',a,'。'));
+  out.replaceChildren(el('p','verdict',first?`${clock(first.arrive)} 到${x}`:'環狀線沒有即時資料'),
+    el('p','why',snap.y===null?'請按「更新即時班次」查環狀線。':snap.y==='limit'&&!RELAY?'環狀線的免費查詢次數用完了，算不出轉乘有多久可以走。填入 TDX 金鑰就能繼續用。':snap.y==='stale'?'新北捷運提供的環狀線資料目前沒有在更新，算不出轉乘有多久可以走。':'現在抓不到環狀線的即時班次，算不出轉乘有多久可以走。'),el('p','','可以先看',a,'。'));
 }
 function why(rs){
   const [a,b]=rs,t=`${clock(a.arrive)} 到${st.to}`;
