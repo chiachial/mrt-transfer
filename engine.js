@@ -285,7 +285,19 @@
       }
       return [...r];
     }
-    return { startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
+    // 往 dest 的車依序會停的站；支線同終點時，支線的站插在匯入主線之前。arriving 同 destsFrom
+    function stopsTo(dest, arriving) {
+      let out = [];
+      for (const p of pats) {
+        if (p.ids[p.ids.length - 1] !== dest) continue;
+        const ids = arriving ? p.ids.slice(1) : p.ids.slice(0, -1);
+        const own = ids.filter(s => !out.includes(s)), join = ids.find(s => out.includes(s));
+        out.splice(join ? out.indexOf(join) : out.length, 0, ...own);
+      }
+      return out;
+    }
+    const dests = [...new Set(pats.map(p => p.ids[p.ids.length - 1]))];
+    return { stopsTo, dests, startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
   }
   root.createMrtEngine = createEngine;
   if (typeof module !== 'undefined') module.exports = createEngine;
