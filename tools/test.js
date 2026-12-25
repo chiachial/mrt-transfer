@@ -102,4 +102,11 @@ for (const d of E.dests) for (const m of [true, false]) {   // 選單列出的�
 // 所有起訖站都有路線
 const names = Object.keys(E.idsByName);
 for (const a of names) for (const b of names) if (a !== b) assert(E.paths(a, b).length, a + b);
+// 捷運圖：每個站名剛好放一次、轉折點對得到相鄰站、站與站不重疊
+const M = new Function(fs.readFileSync(path.join(root, 'map.js'), 'utf8') + ';return MRT_MAP')();
+assert.deepEqual(Object.keys(M.pos).map(i => D.names[i]).sort(), [...new Set(Object.values(D.names))].sort());
+const near = new Set(Object.values(D.patterns).flatMap(p => p.slice(1).map((b, i) => [p[i], b].sort().join('|'))));
+for (const k of Object.keys(M.bends)) assert(near.has(k), k);
+const pts = Object.entries(M.pos);
+for (const [a, p] of pts) for (const [b, q] of pts) if (a < b) assert(Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.9, a + b);
 console.log('ok');
