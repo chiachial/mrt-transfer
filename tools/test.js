@@ -51,7 +51,7 @@ assert.equal(via(c1), '景安>橋和');
 assert.equal(c1.legs[0].arr, now + ride);
 assert(c1.legs[1].chances.every(x => x.dest === 'Y20' && x.t >= c1.legs[0].arr)); // 只列對的方向、下車後才進站的車
 assert.equal(c1.legs[1].chances[0].t, now + 660);         // 走太久會錯過的那班也要列出
-assert.equal(c1.legs[1].train.t, now + 540 + 9 * 60);     // 官方步行 6 分：搭大坪林開出的下一班
+assert.equal(c1.legs[1].train.t, now + 540 + 515);     // 官方步行 6 分：搭大坪林開出的下一班
 // 走 2 分鐘就搭得上前一班
 const c2 = E.plan(cm, '古亭', '橋和', { now, onboard: true, dest: 'O01', readyAt: now, transferSec: { 'O02|Y11': 120 } })[0];
 assert.equal(c2.legs[1].train.t, now + 660);
@@ -65,10 +65,25 @@ for (const [dt, name] of [[20, '古亭'], [60, '頂溪'], [260, '永安市場'],
 // 看板校正：差 1 分鐘內採用，差太多不採用
 assert.equal(E.syncTrip([row('O02', 'O01', 2)], { at: 'O02', dest: 'O01', eta: now + 80 }, now).eta, now + 120);
 assert.equal(E.syncTrip([row('O02', 'O01', 6)], { at: 'O02', dest: 'O01', eta: now + 80 }, now).eta, now + 80);
-// 環狀線看板若缺終點代碼，改用「往○○」辨識；無資料時不亂猜
+// 環狀線看板若缺終點代碼，改用「往○○」辨識
 const hs = { ...row('Y11', undefined, 4), TripHeadSign: '往新北產業園區' };
 assert.deepEqual(Object.keys(E.indexBoard([hs])), ['Y20']);
-assert.deepEqual(E.plan([], '古亭', '橋和', { now, onboard: true, dest: 'O01', readyAt: now }), []);
+// 環狀線沒有即時資料：改用時刻表，並標明 table
+const at = s => Date.parse(s + '+08:00') / 1000, hhmm = t => new Date((t + 28800) * 1000).toISOString().slice(11, 16);
+const tt = (s, st = 'Y11', d = 'Y20') => E.trainsAt({}, st, d, at(s)).filter(x => x.t >= at(s));
+const tb = E.plan([], '古亭', '橋和', { now, onboard: true, dest: 'O01', readyAt: now })[0];
+assert.equal(tb.legs[1].train.kind, 'table'); assert(tb.estimated);
+assert.deepEqual(tt('2026-12-28T08:00:00').slice(0, 3).map(x => hhmm(x.t)), ['08:04', '08:09', '08:14']); // 平日
+for (const d of ['2026-12-25', '2026-12-27', '2027-02-08'])                                              // 國定假日、週日、補假
+  assert.deepEqual(tt(d + 'T08:00:00').slice(0, 3).map(x => hhmm(x.t)), ['08:08', '08:19', '08:28'], d);
+assert.equal(hhmm(tt('2026-12-29T00:01:00').at(-1).t), '00:08');                                         // 過午夜仍算前一天
+assert.deepEqual(tt('2026-12-29T00:20:00'), []);                                                         // 末班車後
+assert.equal(hhmm(tt('2026-12-29T05:30:00')[0].t), '06:02');                                             // 首班
+// 有即時資料時以即時為主，時刻表只接在後面，不重複同一班
+const mix = E.trainsAt(E.indexBoard([row('Y11', 'Y20', 3)]), 'Y11', 'Y20', now);
+assert.equal(mix[0].kind, 'board'); assert(mix.length > 3 && mix.slice(1).every(x => x.kind === 'table' && x.t > mix[0].t + 150));
+// 表定時間不能拿來校正你搭的車
+assert.equal(E.syncTrip([], { at: 'Y11', dest: 'Y20', eta: now + 80 }, now).eta, now + 80);
 // 末班車後不外推班次；沒有任何即時資料就不給建議
 const late = Date.parse('2026-12-23T00:50:00+08:00') / 1000;
 const lt = E.trainsAt({ G01: { G10: late + 60 } }, 'G10', 'G01', late);
