@@ -89,6 +89,12 @@ const late = Date.parse('2026-12-23T00:50:00+08:00') / 1000;
 const lt = E.trainsAt({ G01: { G10: late + 60 } }, 'G10', 'G01', late);
 assert.equal(lt.length, 1);
 assert.deepEqual(go([]), []);
+// 上車後的下一站：含支線與區間車，且一定在「下一站」選單裡
+assert.equal(E.nextStop('古亭', 'O01'), '頂溪'); assert.equal(E.nextStop('台北橋', 'O01'), '大橋頭');
+assert.equal(E.nextStop('三重國小', 'O01'), '大橋頭'); assert.equal(E.nextStop('大橋頭', 'O54'), '三重國小');
+assert.equal(E.nextStop('南勢角', 'O01'), null);
+for (const n of Object.keys(E.idsByName)) for (const d of E.destsFrom(n, false))
+  assert(E.stopsTo(d, true).some(s => E.names[s] === E.nextStop(n, d)), n + d);
 // 選了車之後的車站選單：依行車順序、含兩條支線、只列這班車會停的站
 const sn = (d, m) => E.stopsTo(d, m).map(s => E.names[s]);
 assert.deepEqual(sn('O01', true).slice(-5), ['古亭', '頂溪', '永安市場', '景安', '南勢角']);
