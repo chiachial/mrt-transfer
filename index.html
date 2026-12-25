@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="怎麼轉">
+<title>現在怎麼轉｜北捷即時轉乘</title>
+<style>
+:root{--bg:#f3f5f6;--card:#fff;--ink:#17212b;--sub:#566472;--rule:#d5dce1;--field:#fff;--on:#17212b;--onink:#fff;--warn:#8a4b00;--warnbg:#fff1db;
+--R:#d90023;--G:#107547;--O:#f5a818;--BL:#0a59ae;--BR:#b57a25}
+@media (prefers-color-scheme:dark){:root{--bg:#10161b;--card:#1a232b;--ink:#edf2f5;--sub:#a0afbb;--rule:#33404b;--field:#111a21;--on:#edf2f5;--onink:#10161b;--warn:#ffc779;--warnbg:#3a2b14;--R:#e8344e;--G:#1f9a63;--BL:#3b86d8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:520px;margin:0 auto;padding:16px 16px 48px}
+h1{font-size:17px;margin:0 0 12px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--BL);outline-offset:2px}
+.od{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:end}
+label span,.cap{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+select,input{width:100%;height:46px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--field)}
+.swap{height:46px;border:1px solid var(--rule);border-radius:8px;background:var(--field);font-size:18px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.chip{min-height:40px;padding:0 13px;border:1px solid var(--rule);border-radius:8px;background:var(--field)}
+.chip[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+.go{width:100%;height:52px;margin-top:16px;border:0;border-radius:8px;background:var(--on);color:var(--onink);font-weight:700;font-size:18px}
+.go:disabled{opacity:.6}
+#msg{margin-top:16px}
+.note{background:var(--warnbg);color:var(--warn);padding:10px 12px;border-radius:8px;font-size:14px;margin-top:10px}
+.verdict{margin:24px 0 4px;font-size:30px;line-height:1.25;font-weight:800;text-wrap:balance}
+.why{margin:0 0 16px;color:var(--sub)}
+.opt{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px;margin-top:10px}
+.opt.best{border:2px solid var(--ink)}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.top b{font-size:18px}.top .t{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.top small{font-weight:400;font-size:13px;color:var(--sub);margin-left:6px}
+.bar{display:flex;height:14px;margin:10px 0;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%}
+.wait{background:repeating-linear-gradient(135deg,var(--sub) 0 2px,transparent 2px 6px)}
+.walk{background:var(--rule)}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:48px 1fr;gap:8px;padding:5px 0;font-size:15px}
+li time{font-variant-numeric:tabular-nums;color:var(--sub)}
+.ln{display:inline-block;min-width:26px;padding:0 5px;border-radius:4px;color:#fff;font-size:13px;font-weight:700;text-align:center;margin-right:4px}
+.ln.R{background:var(--R)}.ln.G{background:var(--G)}.ln.BL{background:var(--BL)}.ln.BR{background:var(--BR)}.ln.O{background:var(--O);color:#17212b}
+.next{color:var(--sub);font-size:13px;display:block}
+.key{display:flex;gap:16px;font-size:13px;color:var(--sub);margin-top:12px}
+.key i{display:inline-block;width:22px;height:10px;margin-right:5px;border:1px solid var(--rule)}
+details{margin-top:24px;border-top:1px solid var(--rule);padding-top:12px}
+summary{cursor:pointer;min-height:32px}
+details p{font-size:14px;color:var(--sub);margin:8px 0}
+details label{display:block;margin-top:10px}
+.adj{display:grid;grid-template-columns:1fr 76px;gap:8px;align-items:center;margin-top:8px;font-size:15px}
+a{color:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>現在怎麼轉</h1>
+<div class="od">
+  <label><span>從</span><select id="from"></select></label>
+  <button class="swap" id="swap" aria-label="起訖站對調">⇄</button>
+  <label><span>到</span><select id="to"></select></label>
+</div>
+<div class="row" id="recent" aria-label="最近查詢"></div>
+<div class="row" id="where"></div>
+<div class="row" id="sub"></div>
+<button class="go" id="go">查現在最快的轉法</button>
+<div id="msg" role="status"></div>
+<section id="out" aria-live="polite"></section>
+<details id="set">
+  <summary>設定：轉乘步行時間、TDX 金鑰</summary>
+  <p>步行時間預設用北捷公布值（分鐘）。你走得比較快或慢，改這裡會更準。</p>
+  <div id="adj"></div>
+  <p>不填金鑰時，每個網路位址每天可查 20 次。到 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">TDX 運輸資料流通服務</a>免費註冊後填入金鑰，就會每 30 秒自動更新。金鑰只存在這台裝置的瀏覽器。</p>
+  <label><span>Client ID</span><input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label><span>Client Secret</span><input id="csec" type="password" autocomplete="off"></label>
+  <div class="row"><button class="chip" id="save">儲存金鑰</button><button class="chip" id="clear">清除金鑰</button><span id="saved" role="status"></span></div>
+</details>
+<details><summary>時間是怎麼算的</summary>
+  <p>用全線各站的即時看板找出每班車的位置，推算你走到轉乘月台時會搭上哪一班，再比較抵達時間。官方看板只到「分」，所以結果約有 ±1 分鐘誤差。標示「推估」的班次還沒發車，是依公告班距估的。</p>
+  <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）。不含環狀線與機場捷運。資料來源：交通部 TDX。</p></details>
+</main>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script>
+const $=id=>document.getElementById(id), E=createMrtEngine(MRT_DATA), N=E.names;
+const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線'};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('mrt.'+k))??d}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem('mrt.'+k,JSON.stringify(v))}catch{}};
+const st=Object.assign({from:'台北車站',to:'古亭',onboard:false,walk:2,dest:null},load('state',{}));
+let recent=load('recent',[]), adj=load('adj',{}), cred=load('cred',null), snap=null, token=null, busy=false;
+const API='https://tdx.transportdata.tw/api/basic/v2/Rail/Metro/LiveBoard/TRTC?'+new URLSearchParams({$select:'StationID,DestinationStationID,DestinationStaionID,EstimateTime,ServiceStatus,SrcUpdateTime',$format:'JSON'});
+const clock=t=>new Date(t*1000).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Taipei'});
+const mins=s=>Math.max(0,Math.round(s/60));
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e};
+const ln=l=>el('span','ln '+l,LN[l]);
+ln.color=l=>`var(--${l})`;
+
+for(const id of ['from','to']){
+  for(const l of ['R','G','O','BL','BR']){
+    const g=document.createElement('optgroup');g.label=LN[l];
+    Object.keys(N).filter(s=>E.lineOf(s)===l).sort().forEach(s=>g.append(new Option(N[s],N[s])));
+    $(id).append(g);
+  }
+  $(id).onchange=()=>{st[id]=$(id).value;st.dest=null;changed()};
+}
+function chip(text,on,fn){const b=el('button','chip',text);b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
+function controls(){
+  $('from').value=st.from;$('to').value=st.to;
+  $('recent').hidden=!recent.length;
+  $('recent').replaceChildren(...recent.map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=null;changed()})));
+  $('where').replaceChildren(chip('還沒上車',!st.onboard,()=>{st.onboard=false;changed()}),chip('已在車上',st.onboard,()=>{st.onboard=true;changed()}));
+  const order=Object.keys(LN),dests=E.destsFrom(st.from).sort((a,b)=>order.indexOf(E.lineOf(a))-order.indexOf(E.lineOf(b)));
+  if(!dests.includes(st.dest)){ // 預設選表定最快路線會搭的車
+    const p=E.paths(st.from,st.to).sort((a,b)=>a.t-b.t)[0];
+    st.dest=p?[...E.leg(p.legs[0].a,p.legs[0].b).dests][0]:dests[0];
+  }
+  $('sub').replaceChildren(...(st.onboard
+    ?[el('span','cap',`車正停在${st.from}，搭的是`),...dests.map(d=>chip(LN[E.lineOf(d)]+' 往'+N[d],st.dest===d,()=>{st.dest=d;changed()}))]
+    :[el('span','cap','走到月台要'),...[0,1,2,4,6].map(m=>chip(m?m+' 分':'已在月台',st.walk===m,()=>{st.walk=m;changed()}))]));
+}
+function changed(){store('state',st);controls();render()}
+$('swap').onclick=()=>{[st.from,st.to]=[st.to,st.from];st.dest=null;changed()};
+
+async function auth(){
+  if(!cred)return {};
+  if(!token||token.exp<Date.now()){
+    const r=await fetch('https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token',{method:'POST',body:new URLSearchParams({grant_type:'client_credentials',client_id:cred.id,client_secret:cred.secret})});
+    if(!r.ok)throw Error(r.status===400||r.status===401?'金鑰不正確，請到設定重新填寫。':'TDX 登入暫時失敗，請稍後再試。');
+    const j=await r.json();token={v:j.access_token,exp:Date.now()+(j.expires_in-60)*1000};
+  }
+  return {headers:{Authorization:'Bearer '+token.v}};
+}
+async function refresh(){
+  if(busy)return;busy=true;$('go').disabled=true;$('go').textContent='查詢中…';
+  try{
+    const r=await fetch(API,await auth());
+    if(r.status===429)throw Error(cred?'查詢太頻繁，請等一下再試。':'今天的免費查詢次數用完了。到設定填入免費的 TDX 金鑰就能繼續用。');
+    if(!r.ok)throw Error('TDX 回應異常（'+r.status+'），請稍後再試。');
+    snap={rows:await r.json(),at:Date.now()/1000};
+    $('msg').replaceChildren();
+  }catch(e){$('msg').replaceChildren(el('div','note',e instanceof TypeError?'連不上 TDX，請檢查網路後再試一次。':e.message))}
+  busy=false;$('go').disabled=false;$('go').textContent=snap?'更新即時班次':'查現在最快的轉法';
+  render();
+}
+$('go').onclick=()=>{
+  if(st.from!==st.to){recent=[[st.from,st.to],...recent.filter(([a,b])=>a!==st.from||b!==st.to)].slice(0,3);store('recent',recent);controls()}
+  refresh();
+};
+const via=r=>r.legs.length>1?r.legs.slice(0,-1).map(l=>N[l.b]).join('、'):null;
+const title=r=>via(r)?`在${via(r)}轉`:'直達，不用轉';
+
+function render(){
+  const out=$('out');
+  if(st.from===st.to){out.replaceChildren(el('p','why','起站和終點相同，請重新選擇。'));return}
+  if(!snap){out.replaceChildren();return}
+  const now=Date.now()/1000,transferSec=Object.fromEntries(Object.entries(adj).map(([k,v])=>[k,v*60]));
+  let rs=E.plan(snap.rows,st.from,st.to,{now,walkIn:st.walk*60,onboard:st.onboard,dest:st.dest,transferSec});
+  if(!rs.length){out.replaceChildren(el('p','verdict','目前查不到可搭的班次'),el('p','why',st.onboard?'這班車可能到不了目的地或轉乘站，請確認選的終點方向。':'可能已過末班車、尚未發車，或即時資料中斷。'));return}
+  const best=rs[0];rs=rs.filter(r=>r.arrive<best.arrive+900).slice(0,4);
+  const kids=[el('p','verdict',title(best)),el('p','why',why(rs))];
+  if(now-snap.at>150)kids.push(el('div','note',`班次是 ${mins(now-snap.at)} 分鐘前查的，請按「更新即時班次」。`));
+  const span=Math.max(...rs.map(r=>r.arrive))-now;
+  rs.forEach((r,i)=>kids.push(card(r,i===0,now,span)));
+  const k=el('div','key');k.append(el('span','',el('i','wait'),'等車'),el('span','',el('i','walk'),'走路'),`${clock(snap.at)} 的即時班次`);kids.push(k);
+  out.replaceChildren(...kids);
+}
+function why(rs){
+  const [a,b]=rs,t=`${clock(a.arrive)} 到${st.to}`;
+  if(!b)return t+'。';
+  const d=Math.round((b.arrive-a.arrive)/60),o=via(b)?`在${via(b)}轉`:'直達';
+  if(d>=1)return `${t}，比${o}快約 ${d} 分鐘。`;
+  if(d<=-1)return `${t}。${o}表定快 ${-d} 分鐘，但換車時間很緊，錯過會更慢。`;
+  return `${t}，和${o}差不多，選好走的就行。`;
+}
+function card(r,best,now,span){
+  const c=el('article','opt'+(best?' best':'')),bar=el('div','bar'),ol=el('ol');
+  const seg=(s,cls,l)=>{if(s<=0)return;const i=el('i',cls);i.style.width=s/span*100+'%';if(l)i.style.background=ln.color(l);bar.append(i)};
+  bar.setAttribute('aria-hidden','true');
+  if(!st.onboard)seg(st.walk*60,'walk');
+  r.legs.forEach((g,i)=>{
+    seg(g.dep-g.ready,g.train?'wait':'',g.train?null:g.line);seg(g.arr-g.dep,'',g.line);seg(g.walk,'walk');
+    const d=el('div','',ln(g.line));
+    if(g.train){
+      d.append(`${N[g.a]}上車，往${N[g.train.dest]}，等 ${mins(g.dep-g.ready)} 分`+(g.train.kind==='headway'?'（推估）':''));
+      const nx=g.upcoming.slice(1).map(x=>clock(x.t)+(x.kind==='headway'?' 推估':''));
+      if(nx.length)d.append(el('span','next','沒搭上的話，下一班 '+nx.join('、')));
+    }else d.append(`留在車上，坐到${N[g.b]}`);
+    ol.append(el('li','',el('time','',clock(g.dep)),d));
+    const last=i===r.legs.length-1;
+    ol.append(el('li','',el('time','',clock(g.arr)),el('div','',`${N[g.b]}${last?'到站':`下車，走 ${+(g.walk/60).toFixed(1)} 分鐘換${LN[r.legs[i+1].line]}`}`)));
+  });
+  c.append(el('div','top',el('b','',title(r)),el('span','t',clock(r.arrive)+' 到',el('small','',mins(r.arrive-now)+' 分'))),bar,ol);
+  if(r.risk)c.append(el('div','note',`${N[r.risk.at]}那班很趕，沒搭上會變成 ${clock(r.risk.arrive)} 到。`));
+  return c;
+}
+
+/* 設定 */
+const seen=new Set();
+for(const [a,b,m] of MRT_DATA.transfers){
+  const key=[a,b].sort().join();if(a===b||seen.has(key))continue;seen.add(key);
+  const i=el('input');i.type='number';i.min=0;i.max=20;i.step=.5;i.inputMode='decimal';i.placeholder=m;i.value=adj[a+'|'+b]??'';
+  i.onchange=()=>{const v=parseFloat(i.value);for(const k of [a+'|'+b,b+'|'+a]){if(v>=0&&v<=20)adj[k]=v;else delete adj[k]}store('adj',adj);render()};
+  $('adj').append(el('label','adj',`${N[a]}（${LN[E.lineOf(a)]}・${LN[E.lineOf(b)]}）`,i));
+}
+$('cid').value=cred?.id||'';$('csec').value=cred?.secret||'';
+$('save').onclick=()=>{const id=$('cid').value.trim(),secret=$('csec').value.trim();
+  if(!id||!secret){$('saved').textContent='兩欄都要填';return}
+  cred={id,secret};token=null;store('cred',cred);$('saved').textContent='已儲存';refresh()};
+$('clear').onclick=()=>{cred=token=null;try{localStorage.removeItem('mrt.cred')}catch{}$('cid').value=$('csec').value='';$('saved').textContent='已清除'};
+
+controls();
+setInterval(()=>{if(document.hidden||!snap)return;
+  if(cred&&Date.now()/1000-snap.at>30)refresh();else render()},10000);
+</script>
+</body>
+</html>
