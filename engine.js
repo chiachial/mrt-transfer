@@ -253,6 +253,14 @@
     }
     /* ---------- 追蹤你搭的這班車 ---------- */
     const patOf = (at, dest) => pats.find(p => p.ids[p.ids.length - 1] === dest && p.ids.includes(at));
+    // 在 name 搭上往 dest 的車之後，下一個停的站
+    function nextStop(name, dest) {
+      for (const s of idsByName[name] || []) {
+        const p = patOf(s, dest);
+        if (p && s !== dest) return D.names[p.ids[p.ids.indexOf(s) + 1]];
+      }
+      return null;
+    }
     // trip: {at:下一站ID, dest, eta:到站時間}
     function startTrip(rows, name, dest, now, moving) {
       const at = (idsByName[name] || []).find(s => patOf(s, dest));
@@ -297,7 +305,7 @@
       return out;
     }
     const dests = [...new Set(pats.map(p => p.ids[p.ids.length - 1]))];
-    return { stopsTo, dests, startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
+    return { stopsTo, dests, nextStop, startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
   }
   root.createMrtEngine = createEngine;
   if (typeof module !== 'undefined') module.exports = createEngine;

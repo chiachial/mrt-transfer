@@ -22,6 +22,7 @@ button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--BL);outline-offset:2px}
 .od{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:end;margin-top:12px}
 label span,.cap{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+.hint{width:100%;margin:-2px 0 0}
 select,input{width:100%;height:46px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--field)}
 .swap{height:46px;border:1px solid var(--rule);border-radius:8px;background:var(--field);font-size:18px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
@@ -127,14 +128,14 @@ a{color:inherit}
 </dialog>
 <script src="data.js?v=4"></script>
 <script src="map.js?v=1"></script>
-<script src="engine.js?v=5"></script>
+<script src="engine.js?v=6"></script>
 <script>
 const $=id=>document.getElementById(id), E=createMrtEngine(MRT_DATA), N=E.names;
 const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線',Y:'環狀線'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('mrt.'+k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem('mrt.'+k,JSON.stringify(v))}catch{}};
 // 打開時的預設路線。兩小時內用過就接續上次的狀態，搭車途中關掉再開才不會跑掉；走到月台的時間一律記住
-const START={from:'古亭',to:'台北車站',onboard:false,moving:false,dest:null,trip:null}, expired=s=>!(Date.now()-s.at<72e5);
+const START={from:'古亭',to:'台北車站',onboard:false,origin:null,dest:null,trip:null}, expired=s=>!(Date.now()-s.at<72e5);
 const st=Object.assign({walk:2},load('state',{}));
 if(expired(st))Object.assign(st,START);
 const PINS=[['台北車站','古亭'],['古亭','橋和']], isPin=([a,b])=>PINS.some(p=>p[0]===a&&p[1]===b); // 固定的快速選項
@@ -158,38 +159,47 @@ const trainName=d=>LN[E.lineOf(d)]+' 往'+N[d];
 // 內容有變才重建選單，免得自動更新時把正打開的選單關掉
 function fill(node,key,make){if(node.dataset.key!==key){node.dataset.key=key;node.replaceChildren(...make())}}
 fill($('to'),'all',allStations);
-for(const id of ['from','to'])$(id).onchange=()=>{st[id]=$(id).value;if(!st.onboard)st.dest=null;if(id==='from')st.trip=null;changed()}; // 在車上時沿用同一班車的終點
+for(const id of ['from','to'])$(id).onchange=()=>{st[id]=$(id).value;if(!st.onboard)st.dest=null;if(id==='from')st.trip=st.origin=null;changed()}; // 在車上時沿用同一班車的終點
 const train=el('select');train.id='train';
 train.append(...[...E.dests].sort(byLine).map(d=>new Option(trainName(d),d)));
 train.onchange=()=>{ // 換一班車：車站選單改列這班車的站；原本的站不在路線上就從第一站開始
-  st.dest=train.value;st.trip=null;
-  const names=E.stopsTo(st.dest,st.moving).map(s=>N[s]);
+  st.dest=train.value;st.trip=st.origin=null;
+  const names=E.stopsTo(st.dest,true).map(s=>N[s]);
   if(!names.includes(st.from))st.from=names[0];
   changed();
 };
 function chip(text,on,fn){const b=el('button','chip',text);b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
+// 選表定最快路線會搭的車，沒有就選第一班
+function guessTrain(from,dests){
+  const p=E.paths(from,st.to).sort((a,b)=>a.t-b.t)[0];
+  return p&&[...E.leg(p.legs[0].a,p.legs[0].b).dests].find(d=>dests.includes(d))||dests[0];
+}
+// 在 name 上車：不論車還停著或剛開走，下一站都是再過去那一站。origin 記住上車站，切回「還沒上車」時還原
+function getOn(name){
+  const dests=E.destsFrom(name,false).sort(byLine);
+  st.dest=guessTrain(name,dests);st.from=E.nextStop(name,st.dest);st.origin=name;st.trip=null;
+}
 function controls(){
   if(st.onboard){
-    const dests=E.destsFrom(st.from,st.moving).sort(byLine);
-    if(!dests.includes(st.dest)){ // 預設選表定最快路線會搭的車
-      const p=E.paths(st.from,st.to).sort((a,b)=>a.t-b.t)[0];
-      st.dest=p&&[...E.leg(p.legs[0].a,p.legs[0].b).dests].find(d=>dests.includes(d))||dests[0];
-    }
+    const dests=E.destsFrom(st.from,true).sort(byLine);
+    if(!dests.includes(st.dest))st.dest=guessTrain(st.from,dests);
   }
-  if(st.onboard)fill($('from'),st.dest+st.moving,()=>[group(trainName(st.dest),E.stopsTo(st.dest,st.moving))]);
+  if(st.onboard)fill($('from'),st.dest,()=>[group(trainName(st.dest),E.stopsTo(st.dest,true))]);
   else fill($('from'),'all',allStations);
   $('from').value=st.from;$('to').value=st.to;
-  $('recent').replaceChildren(...[...PINS,...recent].map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=st.trip=null;changed()})));
-  $('where').replaceChildren(...[['還沒上車',false,false],['車停在站上',true,false],['行駛中',true,true]].map(([t,o,m])=>
-    chip(t,st.onboard===o&&st.moving===m,()=>{st.onboard=o;st.moving=m;st.trip=null;changed()})));
-  $('fromcap').textContent=st.moving?'下一站是':st.onboard?'車停在':'從';
+  $('recent').replaceChildren(...[...PINS,...recent].map(([a,b])=>chip(a+'→'+b,a===(st.origin||st.from)&&b===st.to,()=>{st.to=b;if(st.onboard)getOn(a);else{st.from=a;st.dest=st.trip=null}changed()})));
+  $('where').replaceChildren(...[['還沒上車',false],['在車上',true]].map(([t,o])=>chip(t,st.onboard===o,()=>{
+    if(st.onboard===o)return;
+    st.onboard=o;if(o)getOn(st.from);else{st.from=st.origin||st.from;st.origin=st.dest=st.trip=null}
+    changed()})));
+  $('fromcap').textContent=st.onboard?'下一站':'從';
   fill($('sub'),st.onboard?'train':'walk'+st.walk,()=>st.onboard
-    ?[el('label','train',el('span','','你搭的車'),train)]
+    ?[el('label','train',el('span','','你搭的車'),train),el('span','cap hint','車正停在某一站時，下一站就選那一站。')]
     :[el('span','cap','走到月台要'),...[0,1,2,4,6].map(m=>chip(m?m+' 分':'已在月台',st.walk===m,()=>{st.walk=m;changed()}))]);
   if(st.onboard)train.value=st.dest;
 }
 function changed(){save();controls();render()}
-$('swap').onclick=()=>{[st.from,st.to]=[st.to,st.from];st.dest=st.trip=null;changed()};
+$('swap').onclick=()=>{[st.from,st.to]=[st.to,st.from];st.origin=st.dest=st.trip=null;changed()};
 
 /* 捷運圖選站 */
 const map={pick:'from',cell:36,svg:null,nodes:{},x0:-4.6,y0:-3.2,w:33.4,h:29};
@@ -217,18 +227,18 @@ function buildMap(){
   };
   $('mapbox').append(map.svg);
 }
-const reachable=()=>st.onboard?new Set(E.stopsTo(st.dest,st.moving).map(s=>N[s])):null; // 在車上時，出發站只能是這班車的站
+const reachable=()=>st.onboard?new Set(E.stopsTo(st.dest,true).map(s=>N[s])):null; // 在車上時，出發站只能是這班車的站
 function pickStation(name){
   const k=map.pick,o=k==='from'?'to':'from';
   if(k==='from'&&reachable()?.has(name)===false)return;
   if(st[o]===name){if(st.onboard)return;st[o]=st[k]} // 點到另一端的站就對調
-  st[k]=name;if(!st.onboard)st.dest=null;if(k==='from'||!st.onboard)st.trip=null;
+  st[k]=name;if(!st.onboard)st.dest=null;if(k==='from'||!st.onboard)st.trip=st.origin=null;
   map.pick='to';changed();paintMap();
 }
 function paintMap(){
   const ok=map.pick==='from'?reachable():null;
   $('mapends').replaceChildren(...['from','to'].map(k=>{const b=chip('',map.pick===k,()=>{map.pick=k;paintMap()});
-    b.append(el('small','',k==='to'?'到':st.moving?'下一站是':st.onboard?'車停在':'從'),st[k]);return b}),
+    b.append(el('small','',k==='to'?'到':st.onboard?'下一站':'從'),st[k]);return b}),
     (()=>{const x=el('button','sq','✕');x.setAttribute('aria-label','關閉捷運圖');x.onclick=()=>$('map').close();return x})());
   for(const name in map.nodes){
     const {g,x,y,r}=map.nodes[name],tag=name===st.from?'起':name===st.to?'到':'';
@@ -342,9 +352,9 @@ function render(){
 // 跟著你搭的車：時間到了自動換下一站
 function follow(now){
   if(st.trip&&(st.trip.dest!==st.dest||now-st.trip.eta>1800))st.trip=null;
-  if(!st.trip){st.trip=E.startTrip(snap.rows,st.from,st.dest,now,st.moving);save();return}
+  if(!st.trip){st.trip=E.startTrip(snap.rows,st.from,st.dest,now,true);save();return}
   const hold=st.trip.hold,t=E.advanceTrip(st.trip,now,hold||st.to);
-  if(t.at!==st.trip.at){st.from=N[t.at];st.moving=true}
+  if(t.at!==st.trip.at)st.from=N[t.at];
   st.trip={...t,hold};save();controls();
 }
 const dur=s=>{const h=Math.round(Math.abs(s)/30);return h<2?(h?'半分鐘':'0 分鐘'):`${h>>1} 分${h%2?'半':'鐘'}`};
@@ -380,7 +390,7 @@ function card(r,best,now,span){
   const seg=(s,cls,l)=>{if(s<=0)return;const i=el('i',cls);i.style.width=s/span*100+'%';if(l)i.style.background=ln.color(l);bar.append(i)};
   bar.setAttribute('aria-hidden','true');
   if(!st.onboard)seg(st.walk*60,'walk');
-  if(st.moving&&r.legs[0].ready>now){const g=r.legs[0];seg(g.ready-now,'',g.line);
+  if(st.onboard&&r.legs[0].ready>now){const g=r.legs[0];seg(g.ready-now,'',g.line);
     ol.append(el('li','',el('time','',clock(g.ready)),el('div','',ln(g.line),`抵達下一站${N[g.a]}`)))}
   r.legs.forEach((g,i)=>{
     seg(g.dep-g.ready,g.train?'wait':'',g.train?null:g.line);seg(g.arr-g.dep,'',g.line);seg(g.walk,'walk');
