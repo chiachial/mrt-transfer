@@ -57,11 +57,12 @@
     }
     function tp(epoch) { // 台北時間
       const d = new Date((epoch + 8 * 3600) * 1000);
-      return { min: d.getUTCHours() * 60 + d.getUTCMinutes(), dow: d.getUTCDay() };
+      return { min: d.getUTCHours() * 60 + d.getUTCMinutes(), dow: d.getUTCDay(), date: d.toISOString().slice(0, 10) };
     }
+    const dayOf = ({ dow, date }) => (dow === 0 || dow === 6 || D.holidays.includes(date) ? 'we' : 'wd');
     const hm = s => { const [h, m] = s.split(':'); return +h * 60 + +m; };
     function headwaySec(station, dest, now) {
-      const { min, dow } = tp(now), day = dow === 0 || dow === 6 ? 'we' : 'wd';
+      const at = tp(now), min = at.min, day = dayOf(at);
       let rate = 0;
       for (const p of pats) {
         if (p.ids[p.ids.length - 1] !== dest || !p.ids.includes(station)) continue;
@@ -79,11 +80,26 @@
       return svc(tp(t).min) > svc(hm(l)) + 2;
     }
 
-    // 回傳 [{t:進站時間, dest, kind:'board'|'track'|'headway', src}]
-    // board=該站看板；track=由上游車站的列車推算；headway=依班距外推
+    // 有逐班時刻表的站：now 前 15 分到 HORIZON 內的表定班次。過午夜到 4 點屬於前一個營運日
+    const tables = {};
+    for (const [k, t] of Object.entries(D.table)) {
+      tables[k] = {};
+      for (const day in t) { let m = 0; tables[k][day] = t[day].map(x => (m += x)); }
+    }
+    function scheduled(station, dest, now) {
+      const t = tables[station + '|' + dest];
+      if (!t) return null;
+      const svc = tp(now - 4 * 3600), zero = Date.parse(svc.date + 'T00:00:00+08:00') / 1000;
+      return t[dayOf(svc)].map(m => ({ t: zero + m * 60, dest, src: null, kind: 'table' }))
+        .filter(x => x.t > now - 900 && x.t < now + HORIZON);
+    }
+    const isLive = x => x.kind === 'board' || x.kind === 'track';
+
+    // 回傳 [{t:進站時間, dest, kind:'board'|'track'|'headway'|'table', src}]
+    // board=該站看板；track=由上游車站的列車推算；headway=依班距外推；table=時刻表
     function trainsAt(board, station, dest, now) {
-      const live = board[dest];
-      if (!live) return [];
+      const live = board[dest], sched = scheduled(station, dest, now);
+      if (!live) return sched || [];
       const cand = {};
       for (const p of pats) {
         const n = p.ids.length, i = p.ids.indexOf(station);
@@ -101,6 +117,8 @@
         out.push({ t: c.t, dest, src: c.src, kind: c.dist ? 'track' : 'board' });
       }
       out.sort((a, b) => a.t - b.t);
+      // 有時刻表就用時刻表接在最後一班即時列車後面，不必用班距外推
+      if (sched) return out.concat(sched.filter(x => !out.length || x.t > out[out.length - 1].t + 150));
       // 沒有公告班距的路線，用目前看到的最後兩班間隔
       const hw = headwaySec(station, dest, now) || (out.length > 1 ? out[out.length - 1].t - out[out.length - 2].t : 0);
       if (out.length && hw) {
@@ -213,7 +231,7 @@
           r.score += loss * (60 - g.slack) / 120;
           if (loss > 60 && (!r.risk || miss.arrive > r.risk.arrive)) r.risk = { at: g.a, arrive: miss.arrive };
         });
-        r.estimated = r.legs.some(g => g.train && g.train.kind === 'headway');
+        r.estimated = r.legs.some(g => g.train && !isLive(g.train));
         r.key = p.legs.map(l => l.a + '-' + l.b).join('>');
         res.push(r);
       }
@@ -229,7 +247,7 @@
         if (i > 0 && p.ids[p.ids.length - 1] === dest) { run = D.run[p.ids[i - 1] + '|' + p.ids[i]]; at = p.ids[i]; break; }
       }
       if (!at) return 0;
-      const t = trainsAt(board, at, dest, now).find(x => x.kind !== 'headway' && x.t > now - 45);
+      const t = trainsAt(board, at, dest, now).find(x => isLive(x) && x.t > now - 45);
       const s = t ? t.t - now : Infinity;
       return s <= run + 45 ? Math.min(Math.max(s, 0), run) : run / 2;
     }
@@ -254,7 +272,7 @@
     // 有新看板時校正到站時間；差超過 90 秒視為別班車，不動
     function syncTrip(rows, trip, now) {
       if (trip.eta <= now) return trip;
-      const t = trainsAt(indexBoard(rows), trip.at, trip.dest, now).filter(x => x.kind !== 'headway')
+      const t = trainsAt(indexBoard(rows), trip.at, trip.dest, now).filter(isLive)
         .sort((a, b) => Math.abs(a.t - trip.eta) - Math.abs(b.t - trip.eta))[0];
       return t && Math.abs(t.t - trip.eta) <= SAME_TRAIN ? { ...trip, eta: Math.max(t.t, now) } : trip;
     }
