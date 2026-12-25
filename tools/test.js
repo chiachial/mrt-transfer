@@ -33,7 +33,7 @@ assert.equal(sec([row('R09', 'R01', 1)]), 60);     // 看板有這班車
 assert.equal(sec([row('R09', 'R01', 0)]), 0);      // 正在進站
 assert.equal(sec([row('R09', 'R01', 8)]), 33.5);   // 看板對不上，取站間一半
 assert.equal(sec([]), 33.5);
-const mv = (from, to, dest, rs) => E.plan(rs, from, to, { now, onboard: true, moving: true, dest });
+const mv = (from, to, dest, rs) => E.plan(rs, from, to, { now, onboard: true, dest, readyAt: E.startTrip(rs, from, dest, now, true).eta });
 const m = mv('台大醫院', '古亭', 'R01', [row('R09', 'R01', 1), row('G10', 'G01', 6), row('O06', 'O01', 8)]);
 assert.equal(m[0].legs[0].ready, now + 60);
 assert.deepEqual(new Set(m.map(via)), new Set(['中正紀念堂>古亭', '東門>古亭']));
@@ -42,6 +42,33 @@ assert.equal(mv('中正紀念堂', '古亭', 'R01', [row('R08', 'R01', 1), row('
 // 區間車到終點大安，下車等同線下一班往象山
 assert(E.destsFrom('大安', true).includes('R05') && !E.destsFrom('大安').includes('R05'));
 assert.equal(via(mv('大安', '象山', 'R05', [row('R05', 'R05', 1), row('R05', 'R01', 5)])[0]), '大安>象山');
+// 上班路線：古亭→景安換環狀線→橋和
+const cm = [row('Y11', 'Y20', 11), row('Y07', 'Y20', 9), row('Y11', 'Y07', 3)];
+const trip = E.startTrip(cm, '古亭', 'O01', now, false);
+const ride = E.leg('O05', 'O02').ride + 33;               // 古亭停站 33 秒後開
+const c1 = E.plan(cm, '古亭', '橋和', { now, onboard: true, dest: 'O01', readyAt: trip.eta })[0];
+assert.equal(via(c1), '景安>橋和');
+assert.equal(c1.legs[0].arr, now + ride);
+assert(c1.legs[1].chances.every(x => x.dest === 'Y20' && x.t >= c1.legs[0].arr)); // 只列對的方向、下車後才進站的車
+assert.equal(c1.legs[1].chances[0].t, now + 660);         // 走太久會錯過的那班也要列出
+assert.equal(c1.legs[1].train.t, now + 540 + 9 * 60);     // 官方步行 6 分：搭大坪林開出的下一班
+// 走 2 分鐘就搭得上前一班
+const c2 = E.plan(cm, '古亭', '橋和', { now, onboard: true, dest: 'O01', readyAt: now, transferSec: { 'O02|Y11': 120 } })[0];
+assert.equal(c2.legs[1].train.t, now + 660);
+// 自動換下一站，抵達景安時間不變；到景安後停住
+for (const [dt, name] of [[20, '古亭'], [60, '頂溪'], [260, '永安市場'], [400, '景安'], [900, '景安']]) {
+  const t = E.advanceTrip(trip, now + dt, '景安');
+  assert.equal(E.names[t.at], name);
+  const p = E.plan([row('Y11', 'Y20', 30)], name, '橋和', { now: now + dt, onboard: true, dest: 'O01', readyAt: t.eta })[0];
+  assert.equal(p.legs[0].arr, now + ride);
+}
+// 看板校正：差 1 分鐘內採用，差太多不採用
+assert.equal(E.syncTrip([row('O02', 'O01', 2)], { at: 'O02', dest: 'O01', eta: now + 80 }, now).eta, now + 120);
+assert.equal(E.syncTrip([row('O02', 'O01', 6)], { at: 'O02', dest: 'O01', eta: now + 80 }, now).eta, now + 80);
+// 環狀線看板若缺終點代碼，改用「往○○」辨識；無資料時不亂猜
+const hs = { ...row('Y11', undefined, 4), TripHeadSign: '往新北產業園區' };
+assert.deepEqual(Object.keys(E.indexBoard([hs])), ['Y20']);
+assert.deepEqual(E.plan([], '古亭', '橋和', { now, onboard: true, dest: 'O01', readyAt: now }), []);
 // 末班車後不外推班次；沒有任何即時資料就不給建議
 const late = Date.parse('2026-12-23T00:50:00+08:00') / 1000;
 const lt = E.trainsAt({ G01: { G10: late + 60 } }, 'G10', 'G01', late);

@@ -21,8 +21,18 @@ for k in ("R01|R02", "R02|R01"):
 for p in patterns.values():
     for a, b in zip(p, p[1:]):
         assert f"{a}|{b}" in run, (a, b)
+# 環狀線：新北捷運公告「環狀線列車運行時間圖」的相鄰站分鐘數（含停站，以 25 秒計）
+Y = [("Y07", "大坪林", 0), ("Y08", "十四張", 3), ("Y09", "秀朗橋", 2), ("Y10", "景平", 2), ("Y11", "景安", 2),
+     ("Y12", "中和", 3), ("Y13", "橋和", 2), ("Y14", "中原", 2), ("Y15", "板新", 2), ("Y16", "板橋", 3),
+     ("Y17", "新埔民生", 3), ("Y18", "頭前庄", 2), ("Y19", "幸福", 2), ("Y20", "新北產業園區", 2)]
+names.update({i: n for i, n, _ in Y})
+patterns["Y-1"] = [i for i, _, _ in Y]
+for (a, _, _), (b, _, m) in zip(Y, Y[1:]):
+    run[f"{a}|{b}"] = run[f"{b}|{a}"] = m * 60 - 25
 transfers = [[t["FromStationID"], t["ToStationID"], t["TransferTime"]] for t in L("LineTransfer")
              if t["FromStationID"] in names and t["ToStationID"] in names]
+have = {(a, b) for a, b, _ in transfers}
+transfers += [[b, a, m] for a, b, m in transfers if (b, a) not in have]  # 環狀線端的反向轉乘
 headway = {}
 for f in L("Frequency"):
     day = "we" if f["ServiceDay"]["Sunday"] else "wd"
