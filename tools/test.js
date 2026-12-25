@@ -89,6 +89,16 @@ const late = Date.parse('2026-12-23T00:50:00+08:00') / 1000;
 const lt = E.trainsAt({ G01: { G10: late + 60 } }, 'G10', 'G01', late);
 assert.equal(lt.length, 1);
 assert.deepEqual(go([]), []);
+// 選了車之後的車站選單：依行車順序、含兩條支線、只列這班車會停的站
+const sn = (d, m) => E.stopsTo(d, m).map(s => E.names[s]);
+assert.deepEqual(sn('O01', true).slice(-5), ['古亭', '頂溪', '永安市場', '景安', '南勢角']);
+assert.equal(sn('O01', false).at(-1), '景安');
+assert(sn('O01', false).includes('迴龍') && sn('O01', false).includes('蘆洲'));
+assert(!sn('O21', false).includes('蘆洲'));
+for (const d of E.dests) for (const m of [true, false]) {   // 選單列出的站，都要能選這班車，反之亦然
+  const l = sn(d, m); assert.equal(new Set(l).size, l.length);
+  for (const n of Object.keys(E.idsByName)) assert.equal(l.includes(n), E.destsFrom(n, m).includes(d), d + n + m);
+}
 // 所有起訖站都有路線
 const names = Object.keys(E.idsByName);
 for (const a of names) for (const b of names) if (a !== b) assert(E.paths(a, b).length, a + b);
