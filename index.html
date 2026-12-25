@@ -17,7 +17,7 @@ h1{font-size:17px;margin:0 0 12px}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--BL);outline-offset:2px}
-.od{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:end}
+.od{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:end;margin-top:12px}
 label span,.cap{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
 select,input{width:100%;height:46px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--field)}
 .swap{height:46px;border:1px solid var(--rule);border-radius:8px;background:var(--field);font-size:18px}
@@ -69,14 +69,14 @@ a{color:inherit}
 <body>
 <main>
 <h1>現在怎麼轉</h1>
+<div class="row" id="where"></div>
+<div class="row" id="sub"></div>
 <div class="od">
   <label><span id="fromcap">從</span><select id="from"></select></label>
   <button class="swap" id="swap" aria-label="起訖站對調">⇄</button>
   <label><span>到</span><select id="to"></select></label>
 </div>
 <div class="row" id="recent" aria-label="快速選項"></div>
-<div class="row" id="where"></div>
-<div class="row" id="sub"></div>
 <button class="go" id="go">查現在最快的轉法</button>
 <div id="msg" role="status"></div>
 <section id="out" aria-live="polite"></section>
@@ -142,7 +142,7 @@ function controls(){
   if(st.onboard)fill($('from'),st.dest+st.moving,()=>[group(trainName(st.dest),E.stopsTo(st.dest,st.moving))]);
   else fill($('from'),'all',allStations);
   $('from').value=st.from;$('to').value=st.to;
-  $('recent').replaceChildren(...[...PINS,...recent].map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=st.trip=null;st.moving=false;changed()})));
+  $('recent').replaceChildren(...[...PINS,...recent].map(([a,b])=>chip(a+'→'+b,a===st.from&&b===st.to,()=>{st.from=a;st.to=b;st.dest=st.trip=null;changed()})));
   $('where').replaceChildren(...[['還沒上車',false,false],['車停在站上',true,false],['行駛中',true,true]].map(([t,o,m])=>
     chip(t,st.onboard===o&&st.moving===m,()=>{st.onboard=o;st.moving=m;st.trip=null;changed()})));
   $('fromcap').textContent=st.moving?'下一站是':st.onboard?'車停在':'從';
