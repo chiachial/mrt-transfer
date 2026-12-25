@@ -59,6 +59,8 @@ li time{font-variant-numeric:tabular-nums;color:var(--sub)}
 .pace{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}
 .pace button{width:44px;height:40px;border:1px solid var(--rule);border-radius:8px;background:var(--field);font-size:20px}
 .pace b{min-width:48px;text-align:center;font-variant-numeric:tabular-nums}
+#quota{font-size:13px;color:var(--sub);margin:20px 0 0}
+#quota.note{font-size:14px;color:var(--warn);margin-top:16px}
 details{margin-top:24px;border-top:1px solid var(--rule);padding-top:12px}
 summary{cursor:pointer;min-height:32px}
 details p{font-size:14px;color:var(--sub);margin:8px 0}
@@ -272,10 +274,17 @@ async function auth(){
   }
   return {headers:{Authorization:'Bearer '+token.v}};
 }
+// 中繼估算的本月 TDX 額度；剩不多時移到結果上方提醒
+function showQuota(v){
+  if(v===null||!/^\d+$/.test(v))return $('quota')?.remove();
+  const left=+v,low=left<20,q=$('quota')||el('p');q.id='quota';q.className=low?'note':'';
+  q.textContent=low?`本月的班次查詢額度約剩 ${left}%。用完後，要到下個月 1 日才會恢復。`:`本月查詢額度約剩 ${left}%（估算）`;
+  if(low)$('out').before(q);else document.querySelector('main').append(q);
+}
 // 自己填了金鑰就直接查；否則先走中繼，中繼失敗再免金鑰直接查
 async function board(op){
   if(RELAY&&!cred){
-    try{const r=await fetch(`${RELAY}/board/${op}`,{signal:AbortSignal.timeout(8000)});if(r.ok)return {rows:await r.json(),relay:true}}catch{}
+    try{const r=await fetch(`${RELAY}/board/${op}`,{signal:AbortSignal.timeout(8000)});if(r.ok){showQuota(r.headers.get('X-Quota-Left'));return {rows:await r.json(),relay:true}}}catch{}
   }
   const r=await fetch(API(op),await auth());
   return r.ok?{rows:await r.json()}:{status:r.status};
