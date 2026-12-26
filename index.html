@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現在怎麼轉">
 <title>現在怎麼轉｜北捷即時轉乘</title>
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -387,12 +388,17 @@ function arrivals(rs,now){
   rs[0].legs.forEach((g,i)=>{
     if(!i||!g.train||g.train.t<=now-30)return;
     const b=g.upcoming.find(x=>x.t>g.train.t);
-    box.append(el('h2','',`在${N[g.a]}轉乘的車`),el('div','a',el('div','',ln(g.line),'往'+N[g.train.dest]),count(g.train.t,g.train.kind),
-      el('small','',`${clock(g.train.t)} 進站${est(g.train)}`),b?el('small','',`下一班 ${mins(b.t-now)} 分後${est(b)}`):el('small')));
+    // 要搭的那班還沒有即時資料時，改列該站下一班的即時倒數；要搭哪班看下面的 walkPanel
+    const live=x=>x.kind==='board'||x.kind==='track',dests=E.leg(g.a,g.b).dests;
+    const near=live(g.train)?null:E.arrivals(snap.rows,N[g.a],now).filter(x=>x.at===g.a&&dests.has(x.dest)).flatMap(x=>x.trains.map(t=>({...t,dest:x.dest}))).filter(x=>live(x)&&x.t<g.train.t-60).sort((x,y)=>x.t-y.t)[0];
+    box.append(el('h2','',`在${N[g.a]}轉乘的車`));
+    if(near){box.append(el('div','a other',el('div','',ln(g.line),'往'+N[near.dest]),count(near.t,near.kind),el('small','',`下一班，${clock(near.t)} 進站，${near.t<g.prevArr?'你趕不上':'很趕，可能搭不上'}`),el('small')));return}
+    box.append(el('div','a',el('div','',ln(g.line),'往'+N[g.train.dest]),count(g.train.t,g.train.kind),
+      el('small','',`${clock(g.train.t)} 進站${est(g.train)}`),b?el('small','',`下一班 ${mins(b.t-now)} 分後${also(b,g.train)}`):el('small')));
   });
   return box.childNodes.length?box:null;
 }
-const dur=s=>{const h=Math.round(Math.abs(s)/30);return h<2?(h?'半分鐘':'0 分鐘'):`${h>>1} 分${h%2?'半':'鐘'}`};
+const dur=s=>{const h=Math.round(Math.abs(s)/30);return h===1?'30 秒':`${h>>1} 分${h%2?' 30 秒':'鐘'}`};
 // 下車到轉乘車進站之間，有多久可以走
 function walkPanel(r,now){
   const i=r.legs.findIndex((g,k)=>k&&g.train&&g.train.t>now);
