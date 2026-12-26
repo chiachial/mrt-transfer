@@ -1,7 +1,8 @@
 """把 TDX 靜態資料轉成 data.js。用法: python build_data.py <存放 TDX JSON 的資料夾>
 需要 S2STravelTime / LineTransfer / Frequency / StationOfRoute / FirstLastTimetable .json，
-以及環狀線的 NTMC_S2STravelTime / NTMC_StationTimeTable .json"""
-import json, sys, pathlib
+以及環狀線的 NTMC_S2STravelTime / NTMC_StationTimeTable .json、
+機場捷運的 TYMC_StationOfRoute / TYMC_S2STravelTime / TYMC_StationTimeTable .json"""
+import json, re, sys, pathlib
 src = pathlib.Path(sys.argv[1])
 L = lambda n: json.loads((src / f"{n}.json").read_text(encoding="utf-8"))
 names, patterns, run, stop = {}, {}, {}, {}
@@ -61,6 +62,34 @@ for d, ids in (("Y20", list(Y)), ("Y07", list(Y)[::-1])):
                 assert A == sorted(A), (a, d, day)
                 ok = sum(any(abs(m + ride(a, b) - n) <= 1.6 for n in B) for m in A) / len(A)
                 assert ok >= .9, ("時刻表對不上", day, a, b, round(ok, 2))
+# 機場捷運：普通車 A、直達車 AE 當成兩條線，站號補零（A1→A01），站名去掉「站」
+aid = lambda s, t=1: ("AE" if t == 2 else "A") + re.match(r"A(\d+)", s)[1].zfill(2)
+for r in L("TYMC_StationOfRoute"):
+    if r["Direction"] == 0 or r["RouteID"] == "A-3":  # A-3 只有深夜往機場第一航廈的單向車
+        patterns[r["RouteID"]] = [aid(s["StationID"]) for s in r["Stations"]][::1 if r["Direction"] == 0 else -1]
+    for s in r["Stations"]:
+        n = s["StationName"]["Zh_tw"]
+        names[aid(s["StationID"])] = n if n == "台北車站" else n.removesuffix("站")
+express = [f"AE{i:02}" for i in (1, 3, 8, 12, 13, 18, 21)]
+names.update({e: names["A" + e[2:]] for e in express})
+patterns["AE-1"], patterns["AE-2"] = express[:5], express
+for r in L("TYMC_S2STravelTime"):  # TDX 給任兩站的秒數（相鄰站不含停站）；停站＝累計差減去行駛，取兩方向平均
+    T = {(aid(t["FromStationID"], r["TrainType"]), aid(t["ToStationID"], r["TrainType"])): t["RunTime"] for t in r["TravelTimes"]}
+    ids, wait = (patterns["A-1"] if r["TrainType"] == 1 else express), {}
+    for seq in (ids, ids[::-1]):
+        for i, (a, b) in enumerate(zip(seq, seq[1:])):
+            run[f"{a}|{b}"] = T[a, b]
+            if i:
+                wait.setdefault(a, []).append(T[seq[0], b] - T[seq[0], a] - T[a, b])
+    stop.update({s: max(25, round(sum(w) / len(w))) for s, w in wait.items()})
+air = {}
+for t in L("TYMC_StationTimeTable"):
+    day = "we" if t["ServiceDay"]["Sunday"] else "wd"
+    for x in t["Timetables"]:
+        s, d = (aid(t[k], x["TrainType"]) for k in ("StationID", "DestinationStaionID"))
+        assert s in names and d in names, (s, d)
+        air.setdefault(f"{s}|{d}", {"wd": set(), "we": set()})[day].add(mins(x["ArrivalTime"]))
+table.update({k: {day: sorted(v) for day, v in t.items() if v} for k, t in air.items()})
 # 平日放假的國定假日與補假（行政院人事行政總處 116 年辦公日曆表），行駛假日班表。每年要更新
 holidays = """2026-12-25 2027-01-01 2027-02-04 2027-02-05 2027-02-08 2027-02-09 2027-02-10 2027-03-01 2027-04-05
 2027-04-06 2027-04-30 2027-06-09 2027-09-15 2027-09-28 2027-10-11 2027-10-25 2027-12-24 2027-12-31""".split()
@@ -69,6 +98,13 @@ transfers = [[t["FromStationID"], t["ToStationID"], t["TransferTime"]] for t in 
              if t["FromStationID"] in names and t["ToStationID"] in names]
 have = {(a, b) for a, b, _ in transfers}
 transfers += [[b, a, m] for a, b, m in transfers if (b, a) not in have]  # 環狀線端的反向轉乘
+# 機捷沒有公布轉乘步行時間，以下為估計值（分鐘）；直達車與普通車在同月台或對面月台換
+for a, b, m in [("A01", "R10", 10), ("A01", "BL12", 10), ("A01", "G13", 8), ("A02", "O15", 5), ("A03", "Y20", 5)]:
+    for x in (a, "AE" + a[1:]):
+        if x in names:
+            transfers += [[x, b, m], [b, x, m]]
+for e in express[1:]:
+    transfers += [["A" + e[2:], e, 1], [e, "A" + e[2:], 1]]
 headway = {}
 for f in L("Frequency"):
     day = "we" if f["ServiceDay"]["Sunday"] else "wd"

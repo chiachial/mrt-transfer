@@ -126,6 +126,26 @@ for (const [id, dirs] of Object.entries(cars)) for (const [rear, front, goal] of
   const all = Object.entries(goal).flatMap(([k, v]) => k === 'near' ? [] : k === 'x' ? v.flatMap(e => e[1]) : v);
   assert(all.length && all.every(x => (x - rear) * (x - front) <= 0), id + ' 位置超出月台');
 }
+// 機捷：直達車與普通車分開算，班次對得上官方時刻表
+{
+  const T = '2026-12-28T10:00:00', t0 = at(T), E2 = E;
+  const live = (s, d, m) => ({ StationID: s, DestinationStationID: d, EstimateTime: m, ServiceStatus: 0, SrcUpdateTime: T + '+08:00' });
+  const p = E.plan([], '台北車站', '機場第二航廈', { now: t0 });
+  assert.equal(p[0].legs[0].line, 'AE'); assert.equal(p[0].legs.length, 1);                      // 直達最快
+  assert(Math.abs(p[0].arrive - p[0].legs[0].dep - 2340) <= 60);                                 // 官方 39 分
+  const loc = p.find(r => r.legs.length === 1 && r.legs[0].line === 'A');
+  assert(!loc || Math.abs(loc.arrive - loc.legs[0].dep - 3060) <= 240);                          // 普通車 51 分
+  assert(E.plan([], '台北車站', '泰山', { now: t0 }).every(r => r.legs.at(-1).line === 'A'));    // 直達不停泰山
+  assert(E.paths('三重', '機場第二航廈').some(x => x.legs.map(l => E.lineOf(l.a)).join() === 'A,AE'));
+  assert(E.paths('古亭', '老街溪').some(x => x.legs.length === 4));                              // 直達換普通不佔轉乘次數
+  // 看板分辨直達／普通；起點站和加班車的處理
+  const h = (s, d) => E.trainsAt({}, s, d, t0).filter(x => x.t >= t0).map(x => (x.t - t0) / 60);
+  const b = E.indexBoard([live('A3', 'A1', h('AE03', 'AE01')[0] + 1), live('A3', 'A1', h('A03', 'A01')[0] + 1), live('A3', 'A1', h('A03', 'A01')[1] + 1), live('A1', 'A13', 3), live('A5', 'A1', 7)]);
+  assert.equal(b.AE01.AE03.length, 1); assert.equal(b.A01.A03.length, 2); assert.equal(b.A01.A05.length, 1); assert(!b.A13 && !b.AE13);
+  const u = E.trainsAt(b, 'A03', 'A01', t0); assert.deepEqual(u.slice(0, 3).map(x => x.kind), ['board', 'board', 'table']);
+  assert(u.every((x, i) => !i || x.t > u[i - 1].t));
+  assert.equal(E.nextStop('台北車站', 'AE13'), '新北產業園區'); assert.equal(E.nextStop('台北車站', 'A22'), '三重');
+}
 // 所有起訖站都有路線
 const names = Object.keys(E.idsByName);
 for (const a of names) for (const b of names) if (a !== b) assert(E.paths(a, b).length, a + b);
