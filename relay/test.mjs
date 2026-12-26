@@ -32,6 +32,7 @@ assert.equal(s.calls.length, 1); assert.equal(s.tokens, 1);
 s.t += 44e3; await s.get(); assert.equal(s.calls.length, 1);             // 45 秒內共用
 s.t += 2e3; await s.get(); assert.equal(s.calls.length, 2); assert.equal(s.tokens, 1);
 await s.get('/board/NTMC'); assert.equal(s.calls.at(-1), 'NTMC Bearer T1');
+await s.get('/board/TYMC'); assert.equal(s.calls.at(-1), 'TYMC Bearer T1');
 s.t += 60e3; s.status = 500; assert.equal((await s.get()).status, 200);  // 短暫故障沿用舊看板
 s.t += 100e3; const bad = await s.get(); assert.equal(bad.status, 502);  // 太舊就不用
 assert(!/fake|Bearer|T1/.test(await bad.text()));                        // 錯誤不外洩金鑰

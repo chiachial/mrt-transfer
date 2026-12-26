@@ -10,4 +10,4 @@
 
 **環狀線**：TDX 的環狀線看板停擺，`/board/NTMC` 先用新北捷運[列車動態網頁](https://trainstatus.ntmetro.com.tw/roadmap/circular.php)的到站時間（非正式 API，最多 20 秒查一次），失敗才退回 TDX；兩者都沒有即時資料時，網頁會改用時刻表。
 
-只接受 `ORIGINS` 列出的網站，只提供 `/board/TRTC`、`/board/NTMC`。測試：`node relay/test.mjs`
+只接受 `ORIGINS` 列出的網站，只提供 `/board/TRTC`、`/board/NTMC`、`/board/TYMC`。測試：`node relay/test.mjs`

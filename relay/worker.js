@@ -1,6 +1,6 @@
-// 北捷／環狀線即時看板中繼 (Cloudflare Workers)
+// 北捷／環狀線／機捷即時看板中繼 (Cloudflare Workers)
 // 金鑰放在 Worker 的 Secret：TDX_CLIENT_ID、TDX_CLIENT_SECRET，不要寫進這個檔案。
-// 只提供 GET /board/TRTC 與 GET /board/NTMC，其他一律拒絕。
+// 只提供 GET /board/TRTC、/board/NTMC（環狀線）、/board/TYMC（機捷），其他一律拒絕。
 const TDX = 'https://tdx.transportdata.tw';
 const ORIGINS = ['https://chiachial.github.io'];
 const FRESH = 45e3;    // 這段時間內的查詢共用同一份看板
@@ -103,7 +103,7 @@ export function createRelay({ fetch: doFetch, now = Date.now }) {
     const fail = (status, error) => new Response(JSON.stringify({ error }), { status, headers });
     if (!ok) return fail(403, 'forbidden');
     if (req.method !== 'GET') return fail(405, 'method');
-    const m = new URL(req.url).pathname.match(/^\/board\/(TRTC|NTMC)$/);
+    const m = new URL(req.url).pathname.match(/^\/board\/(TRTC|NTMC|TYMC)$/);
     if (!m) return fail(404, 'not found');
     if (m[1] === 'NTMC') { const body = await loadCircular(); if (body) return send(body); }
     const op = m[1], old = boards[op];
