@@ -45,9 +45,23 @@
       const n = ((x.DestinationStationName || {}).Zh_tw || x.TripHeadSign || '').replace(/^往|站$/g, '');
       return (idsByName[n] || []).find(i => D.names[x.StationID] && lineOf(i) === lineOf(x.StationID));
     }
+    // 機捷看板一次列出未來一小時的每班車，但不分直達／普通：對時刻表上最近的一班來判斷。
+    // 時刻表上沒有的加班車當普通車。起點站報的是列車進終點站的時間，不是發車時間，不用
+    const isAir = id => /^AE?$/.test(lineOf(id));
+    function airRow(x, m) {
+      const id = s => 'A' + s.match(/\d+/)[0].padStart(2, '0'), dest = x.DestinationStationID || x.DestinationStaionID;
+      if (x.EstimateTime == null || x.ServiceStatus || !/^A\d+/.test(dest)) return;
+      const s = id(x.StationID), d = id(dest), t = Date.parse(x.SrcUpdateTime) / 1000 + x.EstimateTime * 60;
+      if (!patOf(s, d) && !patOf('AE' + s.slice(1), 'AE' + d.slice(1)) || /^A(01|22)$/.test(s)) return;
+      const gap = (a, b) => Math.min(...(scheduled(a, b, t) || []).map(y => Math.abs(y.t - t)));
+      const local = gap(s, d), express = gap('AE' + s.slice(1), 'AE' + d.slice(1)), fast = express <= 150 && express < local;
+      const [a, b] = fast ? ['AE' + s.slice(1), 'AE' + d.slice(1)] : [s, d];
+      if (D.names[b]) ((m[b] = m[b] || {})[a] = m[b][a] || []).push(t);
+    }
     function indexBoard(rows) {
       const m = {};
       for (const x of rows) {
+        if (/^A\d/.test(x.StationID)) { airRow(x, m); continue; }
         const dest = destId(x);
         if (x.EstimateTime == null || !dest || x.ServiceStatus) continue;
         const at = Date.parse(x.SrcUpdateTime) / 1000 + x.EstimateTime * 60;
@@ -100,6 +114,10 @@
     function trainsAt(board, station, dest, now) {
       const live = board[dest], sched = scheduled(station, dest, now);
       if (!live) return sched || [];
+      if (isAir(station)) {
+        const out = (live[station] || []).slice().sort((a, b) => a - b).map(t => ({ t, dest, src: station, kind: 'board' }));
+        return out.concat((sched || []).filter(x => !out.length || x.t > out[out.length - 1].t + 150));
+      }
       const cand = {};
       for (const p of pats) {
         const n = p.ids.length, i = p.ids.indexOf(station);
@@ -137,7 +155,7 @@
     function paths(fromName, toName, onDest) {
       const goal = idsByName[toName] || [];
       let found = [], best = Infinity;
-      function dfs(at, legs, t, seen, left) {
+      function dfs(at, legs, t, seen, left, swapped) {
         for (const g of goal) {
           const l = lineOf(g) === lineOf(at) && leg(at, g);
           if (!l || (onDest && !legs.length && !l.dests.has(onDest))) continue;
@@ -146,9 +164,10 @@
           best = Math.min(best, tt);
           found.push({ legs: legs.concat({ a: at, b: g }), t: tt });
         }
-        if (!left) return;
         for (const [x, y, mins] of D.transfers) {
           if (lineOf(x) !== lineOf(at) || D.names[x] === toName || x === at) continue;
+          const swap = isAir(x) && isAir(y); // 機捷直達換普通不算一次轉乘，但只換一次
+          if (swap ? swapped : !left) continue;
           const l = leg(at, x);
           if (!l || (onDest && !legs.length && !l.dests.has(onDest))) continue;
           if (l.via.slice(1).some(s => seen.has(D.names[s]) || D.names[s] === toName)) continue;
@@ -156,7 +175,7 @@
           if (tt > best + 900) continue;
           const s2 = new Set(seen);
           l.via.forEach(s => s2.add(D.names[s]));
-          dfs(y, legs.concat({ a: at, b: x, walk: mins * 60 }), tt, s2, left - 1);
+          dfs(y, legs.concat({ a: at, b: x, walk: mins * 60 }), tt, s2, swap ? left : left - 1, swapped || swap);
         }
       }
       const starts = (idsByName[fromName] || []).filter(s => !onDest || lineOf(s) === lineOf(onDest));
@@ -236,7 +255,9 @@
         res.push(r);
       }
       res.sort((a, b) => a.score - b.score || a.legs.length - b.legs.length);
-      return res;
+      // 直達換普通沒有比較快到，就不列
+      const swaps = r => r.legs.some((g, i) => i && isAir(g.a) && isAir(r.legs[i - 1].a));
+      return res.filter(r => !swaps(r) || !res.some(o => o.legs.length < r.legs.length && o.arrive <= r.arrive));
     }
     // 行駛中：這班車還有幾秒到下一站。你搭的就是下一班進站的車；
     // 看板時間超出站間行車時間代表對不上，改用站間時間的一半。

@@ -12,8 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--bg:#f3f5f6;--card:#fff;--ink:#17212b;--sub:#566472;--rule:#d5dce1;--field:#fff;--on:#17212b;--onink:#fff;--warn:#8a4b00;--warnbg:#fff1db;
---R:#d90023;--G:#107547;--O:#f5a818;--BL:#0a59ae;--BR:#b57a25;--Y:#fcda01}
-@media (prefers-color-scheme:dark){:root{--bg:#10161b;--card:#1a232b;--ink:#edf2f5;--sub:#a0afbb;--rule:#33404b;--field:#111a21;--on:#edf2f5;--onink:#10161b;--warn:#ffc779;--warnbg:#3a2b14;--R:#e8344e;--G:#1f9a63;--BL:#3b86d8}}
+--R:#d90023;--G:#107547;--O:#f5a818;--BL:#0a59ae;--BR:#b57a25;--Y:#fcda01;--A:#8246af;--AE:#5b2a86}
+@media (prefers-color-scheme:dark){:root{--bg:#10161b;--card:#1a232b;--ink:#edf2f5;--sub:#a0afbb;--rule:#33404b;--field:#111a21;--on:#edf2f5;--onink:#10161b;--warn:#ffc779;--warnbg:#3a2b14;--R:#e8344e;--G:#1f9a63;--BL:#3b86d8;--A:#9a63c7;--AE:#7440a5}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:520px;margin:0 auto;padding:16px 16px 48px}
@@ -48,7 +48,7 @@ ol{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:48px 1fr;gap:8px;padding:5px 0;font-size:15px}
 li time{font-variant-numeric:tabular-nums;color:var(--sub)}
 .ln{display:inline-block;min-width:26px;padding:0 5px;border-radius:4px;color:#fff;font-size:13px;font-weight:700;text-align:center;margin-right:4px}
-.ln.R{background:var(--R)}.ln.G{background:var(--G)}.ln.BL{background:var(--BL)}.ln.BR{background:var(--BR)}.ln.O{background:var(--O);color:#17212b}.ln.Y{background:var(--Y);color:#17212b}
+.ln.R{background:var(--R)}.ln.G{background:var(--G)}.ln.BL{background:var(--BL)}.ln.BR{background:var(--BR)}.ln.O{background:var(--O);color:#17212b}.ln.Y{background:var(--Y);color:#17212b}.ln.A{background:var(--A)}.ln.AE{background:var(--AE)}
 .next{color:var(--sub);font-size:13px;display:block}
 .car{display:block;font-size:14px;font-weight:700;margin-top:2px}
 .key{display:flex;gap:16px;font-size:13px;color:var(--sub);margin-top:12px}
@@ -117,7 +117,7 @@ a{color:inherit}
 <section id="out" aria-live="polite"></section>
 <details id="set">
   <summary id="setcap">設定：轉乘步行時間、TDX 金鑰</summary>
-  <p>步行時間預設用北捷公布值（分鐘）。你走得比較快或慢，改這裡會更準。</p>
+  <p>步行時間預設用北捷公布值（分鐘）；機捷沒有公布，是估計值。你走得比較快或慢，改這裡會更準。</p>
   <div id="adj"></div>
   <div id="keys"><p>不填金鑰時，每個網路位址每天可查 20 次。到 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">TDX 運輸資料流通服務</a>免費註冊後填入金鑰，就會每分鐘自動更新。金鑰只存在這台裝置的瀏覽器。</p>
   <label><span>Client ID</span><input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -126,7 +126,7 @@ a{color:inherit}
 </details>
 <details><summary>時間是怎麼算的</summary>
   <p>用全線各站的即時看板找出每班車的位置，推算你走到轉乘月台時會搭上哪一班，再比較抵達時間。官方看板只到「分」，所以結果約有 ±1 分鐘誤差。標示「推估」的班次還沒發車，是依公告班距估的；標示「時刻表」的是表定時間，不知道車有沒有誤點。</p>
-  <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）與環狀線。不含機場捷運。環狀線沒有即時資料時改用時刻表。資料來源：交通部 TDX、新北捷運列車動態。</p>
+  <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）、環狀線與機場捷運。環狀線和機捷沒有即時資料時改用時刻表。機捷直達車只停 7 站，和普通車分開計算。資料來源：交通部 TDX、新北捷運列車動態。</p>
   <p>建議車廂從車頭數起，是量官方車站平面圖上的電扶梯位置估的，可能差一、兩個車門。目前有轉乘站和橋和，其他站不顯示。</p></details>
 </main>
 <dialog id="map" aria-label="用捷運圖選站">
@@ -134,13 +134,13 @@ a{color:inherit}
   <div id="mapbox"></div>
   <footer><button class="sq" id="zout" aria-label="縮小">−</button><button class="sq" id="zin" aria-label="放大">+</button><button class="go" id="mapgo">查最快的轉法</button></footer>
 </dialog>
-<script src="data.js?v=4"></script>
+<script src="data.js?v=5"></script>
 <script src="cars.js?v=2"></script>
-<script src="map.js?v=1"></script>
-<script src="engine.js?v=8"></script>
+<script src="map.js?v=2"></script>
+<script src="engine.js?v=9"></script>
 <script>
 const $=id=>document.getElementById(id), E=createMrtEngine({...MRT_DATA,cars:MRT_CARS}), N=E.names;
-const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線',Y:'環狀線'};
+const LN={R:'紅線',G:'綠線',O:'橘線',BL:'藍線',BR:'棕線',Y:'環狀線',A:'機捷普通車',AE:'機捷直達車'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('mrt.'+k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem('mrt.'+k,JSON.stringify(v))}catch{}};
 // 打開時的預設路線。兩小時內用過就接續上次的狀態，搭車途中關掉再開才不會跑掉；搭車途中不會跑掉
@@ -153,8 +153,9 @@ let recent=load('recent',[]).filter(r=>!isPin(r)), adj=load('adj',{}), cred=load
 // 中繼服務網址（見 relay/）。空字串＝不使用，各自直接查 TDX
 const RELAY='https://mrt-board.chiachial.workers.dev';
 const API=op=>`https://tdx.transportdata.tw/api/basic/v2/Rail/Metro/LiveBoard/${op}?`+new URLSearchParams({$select:'StationID,DestinationStationID,DestinationStaionID,TripHeadSign,EstimateTime,ServiceStatus,SrcUpdateTime',$format:'JSON'});
-// 環狀線是另一個看板；只有前幾名的走法會搭到時才查。來源停擺時改用時刻表，過一陣子再試（走中繼 5 分鐘，自己的金鑰 1 小時）
-const needsY=()=>E.paths(st.from,st.to,st.onboard?st.dest:null).sort((a,b)=>a.t-b.t).slice(0,3).some(p=>p.legs.some(l=>E.lineOf(l.a)==='Y'));
+// 環狀線和機捷各是另一個看板；只有前幾名的走法會搭到時才查。來源停擺時改用時刻表，過一陣子再試（走中繼 5 分鐘，自己的金鑰 1 小時）
+const EXTRA={Y:'NTMC',A:'TYMC'};
+const needed=()=>{const s=new Set(E.paths(st.from,st.to,st.onboard?st.dest:null).sort((a,b)=>a.t-b.t).slice(0,3).flatMap(p=>p.legs.map(l=>E.lineOf(l.a)[0])));return Object.keys(EXTRA).filter(l=>s.has(l)&&Date.now()-load('idle'+l,0)>(cred?36e5:3e5))};
 const clock=t=>new Date(t*1000).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Taipei'});
 const mins=s=>Math.max(0,Math.round(s/60));
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null));return e};
@@ -163,7 +164,7 @@ ln.color=l=>`var(--${l})`;
 
 const lineOrder=Object.keys(LN),byLine=(a,b)=>lineOrder.indexOf(E.lineOf(a))-lineOrder.indexOf(E.lineOf(b));
 const group=(label,ids)=>{const g=document.createElement('optgroup');g.label=label;g.append(...ids.map(s=>new Option(N[s],N[s])));return g};
-const allStations=()=>lineOrder.map(l=>group(LN[l],Object.keys(N).filter(s=>E.lineOf(s)===l).sort()));
+const allStations=()=>lineOrder.filter(l=>l!=='AE').map(l=>group(l==='A'?'機場捷運':LN[l],Object.keys(N).filter(s=>E.lineOf(s)===l).sort()));
 const trainName=d=>LN[E.lineOf(d)]+' 往'+N[d];
 // 內容有變才重建選單，免得自動更新時把正打開的選單關掉
 function fill(node,key,make){if(node.dataset.key!==key){node.dataset.key=key;node.replaceChildren(...make())}}
@@ -210,17 +211,17 @@ function changed(){save();controls();render()}
 $('swap').onclick=()=>{[st.from,st.to]=[st.to,st.from];st.origin=st.dest=st.trip=null;changed()};
 
 /* 捷運圖選站 */
-const map={pick:'from',cell:36,svg:null,nodes:{},x0:-4.6,y0:-3.2,w:33.4,h:29};
+const map={pick:'from',cell:36,svg:null,nodes:{},x0:-12.2,y0:-3.2,w:41,h:29};
 const sv=(tag,at,...kids)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in at)e.setAttribute(k,at[k]);e.append(...kids);return e};
 function buildMap(){
   const at={},lines=sv('g',{fill:'none','stroke-width':.3,'stroke-linecap':'round','stroke-linejoin':'round'}),dots=sv('g',{}),done=new Set();
   for(const id in MRT_MAP.pos)at[N[id]]=MRT_MAP.pos[id];
-  for(const ids of Object.values(MRT_DATA.patterns))ids.slice(1).forEach((b,i)=>{
+  for(const ids of Object.values(MRT_DATA.patterns).filter(p=>E.lineOf(p[0])!=='AE'))ids.slice(1).forEach((b,i)=>{
     const [p,q]=[ids[i],b].sort(),key=p+'|'+q;if(done.has(key))return;done.add(key);
     lines.append(sv('polyline',{points:[at[N[p]],...(MRT_MAP.bends[key]||[]),at[N[q]]].map(c=>c[0]+','+c[1]).join(' '),style:`stroke:var(--${E.lineOf(p)})`}));
   });
   for(const name in at){
-    const [x,y,side]=at[name],h=/r/.test(side)?1:/l/.test(side)?-1:0,v=/t/.test(side)?-1:/b/.test(side)?1:0,change=new Set(E.idsByName[name].map(E.lineOf)).size>1;
+    const [x,y,side]=at[name],h=/r/.test(side)?1:/l/.test(side)?-1:0,v=/t/.test(side)?-1:/b/.test(side)?1:0,change=new Set(E.idsByName[name].map(E.lineOf).filter(l=>l!=='AE')).size>1;
     const g=sv('g',{class:'s',role:'button',tabindex:0,'aria-label':name},sv('circle',{cx:x,cy:y,r:.6,fill:'transparent'}),sv('circle',{class:'dot',cx:x,cy:y,r:change?.27:.19}),
       sv('text',{x:x+h*(v?.25:.42),y:y+.14+v*(h?.42:.58),'text-anchor':h>0?'start':h<0?'end':'middle'},name));
     g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickStation(name)}};
@@ -312,13 +313,13 @@ const fresh=x=>Date.now()-Date.parse(x.SrcUpdateTime)<9e5;
 async function refresh(){
   if(busy)return;busy=true;lastTry=Date.now()/1000;$('go').disabled=true;$('go').textContent='查詢中…';
   try{
-    const yWant=needsY()&&Date.now()-load('yIdle2',0)>(cred?36e5:3e5);
-    if(cred)await auth(); // 先登入一次，免得兩個看板各登入一次
-    const [r,y]=await Promise.all([board('TRTC'),yWant?board('NTMC').catch(()=>({})):null]);
+    const lines=needed();
+    if(cred)await auth(); // 先登入一次，免得每個看板各登入一次
+    const [r,...more]=await Promise.all([board('TRTC'),...lines.map(l=>board(EXTRA[l]).catch(()=>({})))]);
     if(r.status===429)throw Error(cred?'查詢太頻繁，請等一下再試。':RELAY?'班次服務暫時連不上，請稍後再試。':'今天的免費查詢次數用完了。到設定填入免費的 TDX 金鑰就能繼續用。');
     if(!r.rows)throw Error('TDX 回應異常（'+r.status+'），請稍後再試。');
-    snap={rows:[...r.rows,...(y?.rows||[])].filter(fresh),at:Date.now()/1000,auto:!!cred||!!r.relay};
-    if(y?.rows&&!y.rows.some(fresh))store('yIdle2',Date.now());
+    snap={rows:[...r.rows,...more.flatMap(y=>y.rows||[])].filter(fresh),at:Date.now()/1000,auto:!!cred||!!r.relay};
+    more.forEach((y,i)=>{if(y.rows&&!y.rows.some(fresh))store('idle'+lines[i],Date.now())});
     if(st.trip)st.trip=E.syncTrip(snap.rows,st.trip,snap.at);
     $('msg').replaceChildren();
   }catch(e){if(snap&&!cred)snap.auto=false; // 中繼壞掉就停止自動更新，不耗免費次數
@@ -341,7 +342,7 @@ function render(){
   const out=$('out');
   if(st.from===st.to&&!st.onboard){out.replaceChildren(el('p','why','起站和終點相同，請重新選擇。'));return}
   if(!snap){out.replaceChildren();return}
-  const now=Date.now()/1000,transferSec=Object.fromEntries(Object.entries(adj).map(([k,v])=>[k,v*60]));
+  const now=Date.now()/1000,transferSec=Object.fromEntries(Object.entries(adj).flatMap(([k,v])=>[k,k.replace(/\bA(?=\d)/g,'AE')].map(x=>[x,v*60]))); // 機捷直達車和普通車的轉乘時間相同
   if(st.onboard)follow(now);
   if(st.from===st.to){const t=st.trip?.eta;out.replaceChildren(el('p','verdict',t>now?`${clock(t)} 到${st.to}`:`到${st.to}了`));return}
   let rs=E.plan(snap.rows,st.from,st.to,{now,onboard:st.onboard,readyAt:st.trip?.eta,dest:st.dest,transferSec});
@@ -394,7 +395,7 @@ function arrivals(rs,now){
     box.append(el('h2','',`在${N[g.a]}轉乘的車`));
     if(near){box.append(el('div','a other',el('div','',ln(g.line),'往'+N[near.dest]),count(near.t,near.kind),el('small','',`下一班，${clock(near.t)} 進站，${near.t<g.prevArr?'你趕不上':'很趕，可能搭不上'}`),el('small')));return}
     box.append(el('div','a',el('div','',ln(g.line),'往'+N[g.train.dest]),count(g.train.t,g.train.kind),
-      el('small','',`${clock(g.train.t)} 進站${est(g.train)}`),b?el('small','',`下一班 ${mins(b.t-now)} 分後${also(b,g.train)}`):el('small')));
+      el('small','',`${clock(g.train.t)} ${/^AE?(01|22)$/.test(g.a)?'發車':'進站'}${est(g.train)}`),b?el('small','',`下一班 ${mins(b.t-now)} 分後${also(b,g.train)}`):el('small')));
   });
   return box.childNodes.length?box:null;
 }
@@ -409,7 +410,8 @@ function walkPanel(r,now){
   box.append(el('h2','',there?`到${LN[g.line]}車進站，還有`:`${clock(g.prevArr)} 到${N[p.b]}後，走到${LN[g.line]}月台有`),
     el('p','big',dur(g.train.t-from)),
     el('p','',`${judge(g.train.t)}。搭 ${clock(g.train.t)} 往${N[g.train.dest]}的車${est(g.train)}`));
-  if(g.train.kind==='table')box.append(el('p','next',snap.rows.some(x=>x.StationID[0]==='Y')?'這班還沒有即時資料，先照時刻表推估，有即時資料後會自動換成倒數。也可以看':'環狀線目前沒有即時資料，這是照時刻表推估，可能差幾分鐘。到月台前可以看',official(),'確認。'));
+  if(g.train.kind==='table'&&g.line!=='Y')box.append(el('p','next',/^AE?(01|22)$/.test(g.a)?'這站是機捷起點，照時刻表準時發車。':'這班還沒有即時資料，先照時刻表推估。'));
+  else if(g.train.kind==='table')box.append(el('p','next',snap.rows.some(x=>x.StationID[0]==='Y')?'這班還沒有即時資料，先照時刻表推估，有即時資料後會自動換成倒數。也可以看':'環狀線目前沒有即時資料，這是照時刻表推估，可能差幾分鐘。到月台前可以看',official(),'確認。'));
   const others=g.chances.filter(x=>x!==g.train);
   if(others.length)box.append(el('ul','',...others.map(x=>el('li','',el('time','',clock(x.t)),`${dur(x.t-from)}，${judge(x.t)}${also(x,g.train)}`))));
   return box;
@@ -457,10 +459,10 @@ function card(r,best,now,span){
 /* 設定 */
 const seen=new Set();
 for(const [a,b,m] of MRT_DATA.transfers){
-  const key=[a,b].sort().join();if(a===b||seen.has(key))continue;seen.add(key);
+  const key=[a,b].sort().join();if(a===b||seen.has(key)||/AE/.test(key))continue;seen.add(key);
   const i=el('input');i.type='number';i.min=0;i.max=20;i.step=.5;i.inputMode='decimal';i.placeholder=m;i.value=adj[a+'|'+b]??'';i.dataset.k=a+'|'+b;
   i.onchange=()=>{const v=parseFloat(i.value);for(const k of [a+'|'+b,b+'|'+a]){if(v>=0&&v<=20)adj[k]=v;else delete adj[k]}store('adj',adj);render()};
-  $('adj').append(el('label','adj',`${N[a]}（${LN[E.lineOf(a)]}・${LN[E.lineOf(b)]}）`,i));
+  $('adj').append(el('label','adj',`${N[a]===N[b]?N[a]:N[a]+'・'+N[b]}（${[a,b].map(s=>E.lineOf(s)==='A'?'機捷':LN[E.lineOf(s)]).join('・')}）`,i));
 }
 if(RELAY&&!cred){$('keys').hidden=true;$('setcap').textContent='設定：轉乘步行時間'} // 有中繼就不用填金鑰
 $('cid').value=cred?.id||'';$('csec').value=cred?.secret||'';
