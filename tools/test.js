@@ -105,6 +105,27 @@ for (const d of E.dests) for (const m of [true, false]) {   // 選單列出的�
   const l = sn(d, m); assert.equal(new Set(l).size, l.length);
   for (const n of Object.keys(E.idsByName)) assert.equal(l.includes(n), E.destsFrom(n, m).includes(d), d + n + m);
 }
+// 進站倒數：各方向都列、依時間排、最多兩班、已開走的不列
+const ar = E.arrivals([row('G09', 'G01', 4), row('G09', 'G19', 2), row('O05', 'O01', 1)], '古亭', now);
+assert.deepEqual(ar.map(x => x.at + x.dest), ['O05O01', 'G09G19', 'G09G01']);
+assert(ar.every(x => x.trains.length <= 2 && x.trains[0].kind === 'board'));
+assert.deepEqual(E.arrivals([], '古亭', now), []);
+assert(E.arrivals([row('O05', 'O01', 1)], '古亭', now + 120).every(x => x.trains.every(t => t.t > now + 90)));
+assert.equal(E.arrivals([row('O01', 'O01', 1)], '南勢角', now).length, 0);
+// 建議車廂：和網路攻略對得上（板南往頂埔第 4、5 節交界、紅線往廣慈第 3 節前段或第 5、6 節之間）
+const cars = new Function(fs.readFileSync(path.join(root, 'cars.js'), 'utf8') + ';return MRT_CARS')();
+const C = require('../engine.js')({ ...D, cars });
+const n = (a, b, to) => C.cars(a, b, to).groups.map(g => g.cars.map(c => c.n + (c.front ? '前' : '後')).join());
+assert(n('BL13', 'BL12', { a: 'R10', b: 'R11' })[0].endsWith('4後')); assert(n('R11', 'R10')[0].startsWith('3前'));
+assert.deepEqual(C.cars('G09', 'G10', { a: 'R08', b: 'R10' }), { near: true });
+assert.deepEqual(C.cars('R10', 'R08', { a: 'G10', b: 'G09' }), { near: true });
+assert.deepEqual(n('O05', 'O02', { a: 'Y11', b: 'Y13' }), ['2前,3後']);
+assert.deepEqual(n('Y11', 'Y13'), ['2前']); assert.equal(C.cars('G09', 'G08'), null);
+for (const [id, dirs] of Object.entries(cars)) for (const [rear, front, goal] of Object.values(dirs)) {
+  assert(D.names[id], id);
+  const all = Object.entries(goal).flatMap(([k, v]) => k === 'near' ? [] : k === 'x' ? v.flatMap(e => e[1]) : v);
+  assert(all.length && all.every(x => (x - rear) * (x - front) <= 0), id + ' 位置超出月台');
+}
 // 所有起訖站都有路線
 const names = Object.keys(E.idsByName);
 for (const a of names) for (const b of names) if (a !== b) assert(E.paths(a, b).length, a + b);
