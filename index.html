@@ -370,13 +370,11 @@ const tick=()=>document.querySelectorAll('#arr [data-t]').forEach(e=>{const v=le
 function arrivals(rs,now){
   const box=el('section');box.id='arr';box.setAttribute('aria-live','off');
   if(st.onboard){
-    if(!st.trip||st.trip.eta<=now-30)return null;
-    box.append(el('h2','','你搭的車'),el('div','a',el('div','',ln(E.lineOf(st.trip.at)),'到'+N[st.trip.at]),count(st.trip.eta)));
+    if(st.trip?.eta>now-30)box.append(el('h2','','你搭的車'),el('div','a',el('div','',ln(E.lineOf(st.trip.at)),'到'+N[st.trip.at]),count(st.trip.eta)));
   }else{
     const fits=(r,x)=>x.at===r.legs[0].a&&E.leg(r.legs[0].a,r.legs[0].b).dests.has(x.dest),ok=x=>fits(rs[0],x); // 只列下面幾種走法會搭的車，最快那種排前面
     const list=E.arrivals(snap.rows,st.from,now).filter(x=>rs.some(r=>fits(r,x))).sort((a,b)=>ok(b)-ok(a));
-    if(!list.length)return null;
-    box.append(el('h2','',st.from.replace(/站$/,'')+'站進站倒數'));
+    if(list.length)box.append(el('h2','',st.from.replace(/站$/,'')+'站進站倒數'));
     for(const x of list){
       const [a,b]=x.trains;
       box.append(el('div','a'+(ok(x)?'':' other'),el('div','',ln(E.lineOf(x.at)),'往'+N[x.dest]),count(a.t,a.kind),
@@ -384,7 +382,14 @@ function arrivals(rs,now){
         b?el('small','',`下一班 ${mins(b.t-now)} 分後${est(b)}`):el('small')));
     }
   }
-  return box;
+  // 最快那種走法要轉的車：你到了之後搭得上的那班，還有多久進站
+  rs[0].legs.forEach((g,i)=>{
+    if(!i||!g.train||g.train.t<=now-30)return;
+    const b=g.upcoming.find(x=>x.t>g.train.t);
+    box.append(el('h2','',`在${N[g.a]}轉乘的車`),el('div','a',el('div','',ln(g.line),'往'+N[g.train.dest]),count(g.train.t,g.train.kind),
+      el('small','',`${clock(g.train.t)} 進站${est(g.train)}`),b?el('small','',`下一班 ${mins(b.t-now)} 分後${est(b)}`):el('small')));
+  });
+  return box.childNodes.length?box:null;
 }
 const dur=s=>{const h=Math.round(Math.abs(s)/30);return h<2?(h?'半分鐘':'0 分鐘'):`${h>>1} 分${h%2?'半':'鐘'}`};
 // 下車到轉乘車進站之間，有多久可以走
