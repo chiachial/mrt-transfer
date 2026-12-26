@@ -304,8 +304,38 @@
       }
       return out;
     }
+    // 某站各方向接下來的兩班車；剛到 30 秒內的仍算進站中。目前沒有車的方向不列
+    function arrivals(rows, name, now) {
+      const board = indexBoard(rows), r = [];
+      for (const at of idsByName[name] || []) for (const dest of dests) {
+        if (dest === at || !patOf(at, dest)) continue;
+        const trains = trainsAt(board, at, dest, now).filter(x => x.t > now - 30).slice(0, 2);
+        if (trains.length) r.push({ at, dest, trains });
+      }
+      return r.sort((a, b) => a.trains[0].t - b.trains[0].t);
+    }
+    // 坐 a→b 時離目標最近的車廂。to：接著要轉的 {a,b}，沒有就是出站。沒有資料回傳 null
+    // 回傳 {near:true}（對面月台就是）或 {groups:[{exit, cars:[{n:從車頭數第幾節, front:前段}]}]}
+    const isUp = (a, b) => Object.values(D.patterns).some(p => p.includes(a) && p.indexOf(b) > p.indexOf(a));
+    function cars(a, b, to) {
+      const at = ((D.cars || {})[b] || {})[isUp(a, b) ? 'up' : 'down'];
+      if (!at || a === b) return null;
+      const [rear, front, goal] = at, count = /^(BR|Y)$/.test(lineOf(b)) ? 4 : 6;
+      const pick = spots => {
+        const seen = new Set();
+        return spots.map(x => {
+          const p = Math.min(Math.max((front - x) / (front - rear), 0), 0.999) * count;
+          return { n: Math.floor(p) + 1, front: p % 1 < 0.5 };
+        }).filter(c => !seen.has(c.n) && seen.add(c.n)).slice(0, 2);
+      };
+      if (!to) return goal.x ? { groups: goal.x.map(([exit, s]) => ({ exit, cars: pick(s) })) } : null;
+      const line = lineOf(to.a), key = line + (isUp(to.a, to.b) ? '+' : '-');
+      if (goal.near === key) return { near: true };
+      const s = goal[key] || goal[line];
+      return s ? { groups: [{ exit: '', cars: pick(s) }] } : null;
+    }
     const dests = [...new Set(pats.map(p => p.ids[p.ids.length - 1]))];
-    return { stopsTo, dests, nextStop, startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
+    return { arrivals, cars, stopsTo, dests, nextStop, startTrip, advanceTrip, syncTrip, secToNext, destsFrom, plan, paths, trainsAt, indexBoard, leg, lineOf, idsByName, names: D.names };
   }
   root.createMrtEngine = createEngine;
   if (typeof module !== 'undefined') module.exports = createEngine;
