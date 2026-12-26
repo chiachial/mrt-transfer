@@ -10,12 +10,13 @@ const env = { TDX_CLIENT_ID: 'fake-id', TDX_CLIENT_SECRET: ' fake-secret\n' };
 const SITE = 'https://chiachial.github.io';
 const board = ageSec => JSON.stringify([{ StationID: 'O05', SrcUpdateTime: new Date(1e12 - ageSec * 1000).toISOString() }]);
 function setup() {
-  const s = { t: 1e12, tokens: 0, calls: [], status: 200, body: board(0), reject401: 0, tokenStatus: 200 };
+  const s = { t: 1e12, tokens: 0, calls: [], status: 200, body: board(0), reject401: 0, tokenStatus: 200, y: null, ys: 0 };
   const relay = createRelay({ now: () => s.t, fetch: async (url, o) => {
     if (url.includes('/token')) {
       s.tokens++; assert.equal(o.body.get('client_secret'), 'fake-secret');
       return new Response(JSON.stringify({ access_token: 'T' + s.tokens, expires_in: 86400 }), { status: s.tokenStatus });
     }
+    if (url.includes('ntmetro')) { s.ys++; assert.equal(o.headers, undefined); return s.y ? Response.json(s.y) : new Response('', { status: 500 }); }
     s.calls.push(url.match(/LiveBoard\/(\w+)/)[1] + ' ' + o.headers.Authorization);
     if (s.reject401-- > 0) return new Response('', { status: 401 });
     return new Response(s.body, { status: s.status });
@@ -46,6 +47,22 @@ for (const p of ['/', '/board/KRTC', '/board/TRTC/../../auth', '/board/TRTC%2F..
 assert.equal((await s.get('/board/TRTC', { method: 'POST', headers: { Origin: SITE } })).status, 405);
 for (const h of [{}, { Origin: 'https://evil.test' }]) assert.equal((await s.get('/board/TRTC', { headers: h })).status, 403);
 assert.equal(s.calls.length + s.tokens, 0);                              // 被拒絕的請求不會用到額度
+
+// 環狀線：先用新北捷運的到站時間，不查 TDX；壞掉才退回 TDX
+s = setup(); s.t = Date.parse('2026-12-26T23:59:30+08:00');
+s.y = [['Y11', 1, '00:02:30'], ['Y11', 2, '23:59:00'], ['Y12', 2, '23:50:00'], ['Y13', 3, '00:01:00'], ['X', 1, '00:01:00'], ['Y07', 1, '00:01:00'], ['Y20', 2, '00:01:00']].map(([SID, PDir, e]) => ({ SID, PDir, Estimated_Arrivaltime: e, seconds: 0 }));
+const y = await (await s.get('/board/NTMC')).json();
+assert.deepEqual(y.map(x => [x.StationID, x.DestinationStationID, x.EstimateTime]), [['Y11', 'Y20', 3], ['Y11', 'Y07', -0.5]]);
+assert.equal(Date.parse(y[0].SrcUpdateTime), s.t); assert.equal(s.calls.length + s.tokens, 0);
+s.t += 19e3; await s.get('/board/NTMC'); assert.equal(s.ys, 1);          // 20 秒內共用
+s.t += 2e3; s.y = null; assert.equal((await (await s.get('/board/NTMC')).json()).length, 2); assert.equal(s.ys, 2);
+s.t += 30e3; await s.get('/board/NTMC'); assert.equal(s.ys, 2);          // 失敗後一分鐘內不重試
+s.t += 100e3; s.body = JSON.stringify([{ StationID: 'Y07', SrcUpdateTime: '2026-10-07T11:09:09+08:00' }]);
+assert.equal((await (await s.get('/board/NTMC')).json())[0].StationID, 'Y07'); assert.equal(s.calls.length, 1);
+s.t += 61e3; s.y = [{ SID: 'Y11', PDir: 1, Estimated_Arrivaltime: '00:05:00' }];  // 恢復後馬上用回來
+assert.equal((await (await s.get('/board/NTMC')).json())[0].StationID, 'Y11');
+s.t += 21e3; s.y = { error: 1 }; assert.equal((await s.get('/board/NTMC')).status, 200); // 格式變了也不會壞
+await s.get(); assert.equal(s.ys, 5);                                    // 北捷看板不碰這個來源
 
 // 額度記帳：用真的 SQLite 跑同一段 SQL（D1 也是 SQLite）
 const db = new DatabaseSync(':memory:'); db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));

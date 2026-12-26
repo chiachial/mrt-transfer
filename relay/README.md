@@ -8,4 +8,6 @@
 
 **額度顯示（選用）**：TDX 不提供每月剩餘量，由中繼自己估算。建立一個 D1 資料庫、執行 `schema.sql`，再以 `DB` 為名綁定到 Worker，回應就會帶 `X-Quota-Left`（本月約剩百分之幾）。沒綁定就不記帳，其他功能不變。
 
+**環狀線**：TDX 的環狀線看板停擺，`/board/NTMC` 先用新北捷運[列車動態網頁](https://trainstatus.ntmetro.com.tw/roadmap/circular.php)的到站時間（非正式 API，最多 20 秒查一次），失敗才退回 TDX；兩者都沒有即時資料時，網頁會改用時刻表。
+
 只接受 `ORIGINS` 列出的網站，只提供 `/board/TRTC`、`/board/NTMC`。測試：`node relay/test.mjs`
