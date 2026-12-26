@@ -61,6 +61,7 @@ li time{font-variant-numeric:tabular-nums;color:var(--sub)}
 #arr{margin:0 0 16px;border-top:1px solid var(--rule)}
 #arr h2{font-size:15px;font-weight:400;margin:10px 0 4px;color:var(--sub)}
 #arr .a{display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule)}
+#arr .a:last-child{border-bottom:0}
 #arr .cd{font-size:22px;line-height:1.2;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
 #arr .a small{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
 #arr .a small:last-child{text-align:right}
@@ -124,7 +125,7 @@ a{color:inherit}
 </details>
 <details><summary>時間是怎麼算的</summary>
   <p>用全線各站的即時看板找出每班車的位置，推算你走到轉乘月台時會搭上哪一班，再比較抵達時間。官方看板只到「分」，所以結果約有 ±1 分鐘誤差。標示「推估」的班次還沒發車，是依公告班距估的；標示「時刻表」的是表定時間，不知道車有沒有誤點。</p>
-  <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）與環狀線。不含機場捷運。環狀線沒有即時資料時改用時刻表。資料來源：交通部 TDX。</p>
+  <p>範圍：文湖、淡水信義、松山新店、中和新蘆、板南線（含新北投、小碧潭支線）與環狀線。不含機場捷運。環狀線沒有即時資料時改用時刻表。資料來源：交通部 TDX、新北捷運列車動態。</p>
   <p>建議車廂從車頭數起，是量官方車站平面圖上的電扶梯位置估的，可能差一、兩個車門。目前有轉乘站和橋和，其他站不顯示。</p></details>
 </main>
 <dialog id="map" aria-label="用捷運圖選站">
@@ -133,7 +134,7 @@ a{color:inherit}
   <footer><button class="sq" id="zout" aria-label="縮小">−</button><button class="sq" id="zin" aria-label="放大">+</button><button class="go" id="mapgo">查最快的轉法</button></footer>
 </dialog>
 <script src="data.js?v=4"></script>
-<script src="cars.js?v=1"></script>
+<script src="cars.js?v=2"></script>
 <script src="map.js?v=1"></script>
 <script src="engine.js?v=8"></script>
 <script>
@@ -151,7 +152,7 @@ let recent=load('recent',[]).filter(r=>!isPin(r)), adj=load('adj',{}), cred=load
 // 中繼服務網址（見 relay/）。空字串＝不使用，各自直接查 TDX
 const RELAY='https://mrt-board.chiachial.workers.dev';
 const API=op=>`https://tdx.transportdata.tw/api/basic/v2/Rail/Metro/LiveBoard/${op}?`+new URLSearchParams({$select:'StationID,DestinationStationID,DestinationStaionID,TripHeadSign,EstimateTime,ServiceStatus,SrcUpdateTime',$format:'JSON'});
-// 環狀線是另一個看板；只有前幾名的走法會搭到時才查。來源停擺時改用時刻表，一小時後才再試一次
+// 環狀線是另一個看板；只有前幾名的走法會搭到時才查。來源停擺時改用時刻表，過一陣子再試（走中繼 5 分鐘，自己的金鑰 1 小時）
 const needsY=()=>E.paths(st.from,st.to,st.onboard?st.dest:null).sort((a,b)=>a.t-b.t).slice(0,3).some(p=>p.legs.some(l=>E.lineOf(l.a)==='Y'));
 const clock=t=>new Date(t*1000).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Taipei'});
 const mins=s=>Math.max(0,Math.round(s/60));
@@ -305,18 +306,18 @@ async function board(op){
   const r=await fetch(API(op),await auth());
   return r.ok?{rows:await r.json()}:{status:r.status};
 }
-// 來源可能停擺卻照樣回傳舊資料（環狀線曾停在兩個多月前），超過 15 分鐘的一律不用
+// 來源可能停擺卻照樣回傳舊資料（TDX 的環狀線曾停在兩個多月前），超過 15 分鐘的一律不用
 const fresh=x=>Date.now()-Date.parse(x.SrcUpdateTime)<9e5;
 async function refresh(){
   if(busy)return;busy=true;lastTry=Date.now()/1000;$('go').disabled=true;$('go').textContent='查詢中…';
   try{
-    const yWant=needsY()&&Date.now()-load('yIdle',0)>36e5;
+    const yWant=needsY()&&Date.now()-load('yIdle2',0)>(cred?36e5:3e5);
     if(cred)await auth(); // 先登入一次，免得兩個看板各登入一次
     const [r,y]=await Promise.all([board('TRTC'),yWant?board('NTMC').catch(()=>({})):null]);
     if(r.status===429)throw Error(cred?'查詢太頻繁，請等一下再試。':RELAY?'班次服務暫時連不上，請稍後再試。':'今天的免費查詢次數用完了。到設定填入免費的 TDX 金鑰就能繼續用。');
     if(!r.rows)throw Error('TDX 回應異常（'+r.status+'），請稍後再試。');
     snap={rows:[...r.rows,...(y?.rows||[])].filter(fresh),at:Date.now()/1000,auto:!!cred||!!r.relay};
-    if(y?.rows&&!y.rows.some(fresh))store('yIdle',Date.now());
+    if(y?.rows&&!y.rows.some(fresh))store('yIdle2',Date.now());
     if(st.trip)st.trip=E.syncTrip(snap.rows,st.trip,snap.at);
     $('msg').replaceChildren();
   }catch(e){if(snap&&!cred)snap.auto=false; // 中繼壞掉就停止自動更新，不耗免費次數
@@ -402,7 +403,7 @@ function walkPanel(r,now){
   box.append(el('h2','',there?`到${LN[g.line]}車進站，還有`:`${clock(g.prevArr)} 到${N[p.b]}後，走到${LN[g.line]}月台有`),
     el('p','big',dur(g.train.t-from)),
     el('p','',`${judge(g.train.t)}。搭 ${clock(g.train.t)} 往${N[g.train.dest]}的車${est(g.train)}`));
-  if(g.train.kind==='table')box.append(el('p','next','環狀線沒有即時資料，這是照時刻表推估，可能差幾分鐘。到月台前可以看',official(),'確認。'));
+  if(g.train.kind==='table')box.append(el('p','next',snap.rows.some(x=>x.StationID[0]==='Y')?'這班還沒有即時資料，先照時刻表推估，有即時資料後會自動換成倒數。也可以看':'環狀線目前沒有即時資料，這是照時刻表推估，可能差幾分鐘。到月台前可以看',official(),'確認。'));
   const others=g.chances.filter(x=>x!==g.train);
   if(others.length)box.append(el('ul','',...others.map(x=>el('li','',el('time','',clock(x.t)),`${dur(x.t-from)}，${judge(x.t)}${also(x,g.train)}`))));
   return box;
