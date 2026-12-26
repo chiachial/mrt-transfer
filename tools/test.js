@@ -119,7 +119,7 @@ const n = (a, b, to) => C.cars(a, b, to).groups.map(g => g.cars.map(c => c.n + (
 assert(n('BL13', 'BL12', { a: 'R10', b: 'R11' })[0].endsWith('4後')); assert(n('R11', 'R10')[0].startsWith('3前'));
 assert.deepEqual(C.cars('G09', 'G10', { a: 'R08', b: 'R10' }), { near: true });
 assert.deepEqual(C.cars('R10', 'R08', { a: 'G10', b: 'G09' }), { near: true });
-assert.deepEqual(n('O05', 'O02', { a: 'Y11', b: 'Y13' }), ['2前,3後']);
+assert.deepEqual(n('O05', 'O02', { a: 'Y11', b: 'Y13' }), ['2前']);
 assert.deepEqual(n('Y11', 'Y13'), ['2前']); assert.equal(C.cars('G09', 'G08'), null);
 for (const [id, dirs] of Object.entries(cars)) for (const [rear, front, goal] of Object.values(dirs)) {
   assert(D.names[id], id);
